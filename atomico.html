@@ -403,7 +403,7 @@
         var caps = atCapturas(pos, enemy);
         for (var i = 0; i < caps.length; i++) {
             var m = caps[i];
-            var centro = m.alPaso ? m.capSq : m.to;
+            var centro = m.to;
             var blast = [centro].concat(atVecinos(centro));
             if (blast.indexOf(kingSq) === -1) continue;
             if (soloDirecto && centro !== kingSq) continue;
@@ -431,7 +431,7 @@
             else { board['d' + home] = board['a' + home]; delete board['a' + home]; }
         } else if (m.capture) {
             explota = true;
-            var centro = m.alPaso ? m.capSq : m.to;
+            var centro = m.to;
             var capturada = m.alPaso ? board[m.capSq] : board[m.to];
             board[m.to] = m.promotion ? { color: color, type: m.promotion } : pieza;
             var blast = [centro].concat(atVecinos(centro));
@@ -450,6 +450,14 @@
             // La pieza capturada y la que captura siempre explotan.
             if (capturada && capturada.type === 'k') reyExplotado = capturada.color;
             if (board[centro]) delete board[centro];
+            if (m.alPaso) {
+                // Al paso, la explosión se centra en la casilla a la que
+                // llega el peón que captura (como en toda captura); el peón
+                // capturado queda junto al centro y desaparece por ser la
+                // pieza capturada, no como espectador.
+                if (board[m.capSq]) delete board[m.capSq];
+                if (casillas.indexOf(m.capSq) === -1) casillas.push(m.capSq);
+            }
             if (casillas.indexOf(centro) === -1) casillas.push(centro);
             if (m.to !== centro) {
                 if (board[m.to]) delete board[m.to];
