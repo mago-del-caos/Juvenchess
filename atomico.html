@@ -1,0 +1,954 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>JUVENCHESS | Ajedrez Atómico</title>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <link href="https://cdn.jsdelivr.net/npm/sweetalert2@11.7.32/dist/sweetalert2.min.css" rel="stylesheet">
+    <style>
+        body { background-color: #0b132b; color: #ffffff; font-family: 'Segoe UI', sans-serif; display: flex; flex-direction: column; align-items: center; padding: 10px; margin: 0; }
+        h1 { color: #ffd700; margin-bottom: 5px; text-shadow: 0 0 10px rgba(255, 215, 0, 0.5); font-size: 1.7rem; text-align: center; }
+        .subtitulo { color: #ff7b00; font-weight: bold; margin: 0 0 10px 0; font-size: 1rem; text-shadow: 0 0 8px rgba(255, 123, 0, 0.45); }
+
+        .status-bar { width: 100%; max-width: 460px; background: #1c2541; border: 1px solid #3a506b; border-radius: 8px; padding: 8px 12px; margin-bottom: 10px; box-sizing: border-box; display: flex; justify-content: space-between; align-items: center; }
+        #estadoJuego { color: #ffd700; font-weight: bold; font-size: 0.95rem; }
+        #indicadorJaque { color: #ff5252; font-weight: bold; font-size: 0.9rem; }
+
+        .panel-controles { width: 100%; max-width: 460px; background: #1c2541; border: 2px solid #3a506b; border-radius: 10px; padding: 10px 14px; margin-bottom: 10px; box-sizing: border-box; }
+        .config-item { margin-bottom: 8px; display: flex; justify-content: space-between; align-items: center; font-size: 0.95rem; }
+        .config-item select { padding: 5px; border-radius: 4px; background: #0b132b; color: white; border: 1px solid #3a506b; width: 58%; font-size: 0.9rem; }
+
+        .board-wrapper { position: relative; width: 100%; max-width: 460px; margin-bottom: 10px; }
+        #board { position: relative; width: 100%; aspect-ratio: 1 / 1; border: 4px solid #ffd700; border-radius: 6px; box-shadow: 0 0 20px rgba(255, 215, 0, 0.2); box-sizing: border-box; overflow: hidden; touch-action: none; user-select: none; -webkit-user-select: none; }
+        #board .sq { position: absolute; width: 12.5%; height: 12.5%; }
+        #board .sq.light { background-color: #f0d9b5; }
+        #board .sq.dark { background-color: #b58863; }
+        #board .coord { position: absolute; font-size: 10px; font-weight: 700; pointer-events: none; }
+        #board .coord.rank { top: 2px; left: 3px; }
+        #board .coord.file { bottom: 1px; right: 3px; }
+        #board .sq.light .coord { color: #b58863; }
+        #board .sq.dark .coord { color: #f0d9b5; }
+
+        .hl { position: absolute; width: 12.5%; height: 12.5%; pointer-events: none; z-index: 2; }
+        .hl-last { background-color: rgba(255, 215, 0, 0.38); }
+        .hl-sel { background-color: rgba(6, 214, 160, 0.38); box-shadow: inset 0 0 0 3px rgba(6, 214, 160, 0.9); }
+        .hl-check { background: radial-gradient(circle, rgba(214,40,40,0.85) 0%, rgba(214,40,40,0) 70%); }
+        .hl-dot { background: radial-gradient(circle, rgba(10, 20, 10, 0.22) 0 27%, transparent 28%); }
+        .hl-cap { background: radial-gradient(circle, transparent 0 79%, rgba(255, 123, 0, 0.55) 80% 100%); }
+
+        .piece { position: absolute; left: 0; top: 0; width: 12.5%; height: 12.5%; background-size: contain; background-position: center; background-repeat: no-repeat; transition: transform 0.18s ease-in-out, opacity 0.15s ease; z-index: 3; cursor: pointer; }
+
+        .boom { position: absolute; width: 12.5%; height: 12.5%; display: flex; align-items: center; justify-content: center; font-size: 2rem; pointer-events: none; z-index: 8; background: radial-gradient(circle, rgba(255, 150, 0, 0.85) 0%, rgba(255, 60, 0, 0.35) 55%, transparent 75%); border-radius: 50%; animation: boomAnim 0.65s ease-out forwards; }
+        @keyframes boomAnim { 0% { transform: scale(0.3); opacity: 1; } 55% { transform: scale(1.5); opacity: 1; } 100% { transform: scale(2.1); opacity: 0; } }
+        #board.shake { animation: shakeAnim 0.32s ease-in-out; }
+        @keyframes shakeAnim { 0%, 100% { transform: translate(0, 0); } 20% { transform: translate(-5px, 3px); } 40% { transform: translate(5px, -3px); } 60% { transform: translate(-4px, -2px); } 80% { transform: translate(4px, 2px); } }
+
+        #promo { position: absolute; z-index: 30; display: flex; flex-direction: column; width: 12.5%; box-shadow: 0 10px 30px rgba(0,0,0,0.6); border-radius: 4px; overflow: hidden; }
+        #promo.hidden { display: none; }
+        .promo-opt { width: 100%; aspect-ratio: 1 / 1; background-color: rgba(27, 32, 48, 0.95); background-size: contain; background-position: center; background-repeat: no-repeat; cursor: pointer; }
+        .promo-opt:hover { background-color: rgba(6, 214, 160, 0.85); }
+        #promoBackdrop { position: absolute; inset: 0; z-index: 25; }
+        #promoBackdrop.hidden { display: none; }
+
+        .controls-bar { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; width: 100%; max-width: 460px; margin-bottom: 10px; }
+        .btn-ctrl { padding: 11px; border: none; border-radius: 8px; font-weight: bold; cursor: pointer; font-size: 0.95rem; transition: 0.2s; }
+        .btn-nueva { background: #06d6a0; color: #0b132b; }
+        .btn-nueva:hover { background: #05b383; }
+        .btn-rendirse { background: #ff9f1c; color: #0b132b; }
+        .btn-rendirse:hover { background: #e88e15; }
+        .btn-volver { background: #d62828; color: #ffffff; }
+        .btn-volver:hover { background: #a81d1d; }
+
+        .history-panel { background-color: #1c2541; border: 2px solid #3a506b; border-radius: 8px; width: 100%; max-width: 460px; height: 95px; overflow-y: auto; margin-bottom: 10px; padding: 10px; box-sizing: border-box; }
+        .history-panel h3 { margin: 0 0 5px 0; color: #06d6a0; font-size: 0.95rem; border-bottom: 1px solid #3a506b; padding-bottom: 3px; }
+        .history-list { display: grid; grid-template-columns: 1fr 2fr 2fr; gap: 4px; font-size: 0.88rem; color: #e0e0e0; font-family: monospace; }
+
+        .reglas-panel { background-color: #1c2541; border: 2px solid #3a506b; border-radius: 10px; padding: 12px 16px; width: 100%; max-width: 460px; box-sizing: border-box; font-size: 0.88rem; color: #c9d2e8; }
+        .reglas-panel h3 { margin: 0 0 6px 0; color: #ff7b00; font-size: 1rem; }
+        .reglas-panel ul { margin: 0; padding-left: 18px; }
+        .reglas-panel li { margin-bottom: 4px; }
+    </style>
+</head>
+<body>
+
+    <h1><i class="fas fa-chess"></i> JUVENCHESS</h1>
+    <p class="subtitulo"><i class="fas fa-bomb"></i> AJEDREZ ATÓMICO 💥</p>
+
+    <div class="status-bar">
+        <span id="estadoJuego">¡Haz tu primer movimiento para iniciar!</span>
+        <span id="indicadorJaque"></span>
+    </div>
+
+    <div class="panel-controles">
+        <div class="config-item">
+            <label><i class="fas fa-users"></i> Modo:</label>
+            <select id="selModo" onchange="cambiarModo()">
+                <option value="bot" selected>Contra el bot (tú: Blancas)</option>
+                <option value="2j">2 jugadores (mismo dispositivo)</option>
+            </select>
+        </div>
+        <div class="config-item" id="filaNivel">
+            <label><i class="fas fa-robot"></i> Nivel del bot:</label>
+            <select id="selNivel" onchange="cambiarNivel()">
+                <option value="1" selected>Principiante</option>
+                <option value="2">Intermedio</option>
+                <option value="3">Avanzado</option>
+            </select>
+        </div>
+    </div>
+
+    <div class="board-wrapper">
+        <div id="board">
+            <div id="sqLayer"></div>
+            <div id="hlLayer"></div>
+            <div id="fxLayer"></div>
+            <div id="pcLayer"></div>
+            <div id="promoBackdrop" class="hidden"></div>
+            <div id="promo" class="hidden"></div>
+        </div>
+    </div>
+
+    <div class="controls-bar">
+        <button class="btn-ctrl btn-nueva" onclick="nuevaPartida()"><i class="fas fa-redo"></i> Nueva partida</button>
+        <button class="btn-ctrl btn-rendirse" onclick="rendirse()"><i class="fas fa-flag"></i> Rendirse</button>
+        <button class="btn-ctrl btn-volver" onclick="window.location.href='menu.html';"><i class="fas fa-arrow-left"></i> Menú</button>
+    </div>
+
+    <div class="history-panel">
+        <h3><i class="fas fa-list-ol"></i> Historial de Jugadas</h3>
+        <div class="history-list" id="moveHistory"></div>
+    </div>
+
+    <div class="reglas-panel">
+        <h3><i class="fas fa-bomb"></i> Reglas del Atómico</h3>
+        <ul>
+            <li>Toda captura hace <b>¡BOOM!</b>: desaparecen la pieza capturada, la que captura y todas las piezas vecinas que <b>no</b> sean peones. Los peones vecinos sobreviven.</li>
+            <li>Ganas <b>explotando el rey enemigo</b> o dando <b>jaque mate</b>.</li>
+            <li>Los reyes <b>no pueden capturar</b>, pero sí pueden estar uno junto al otro.</li>
+            <li>Ninguna jugada puede explotar a tu propio rey ni dejarlo en jaque directo. ¡Pero cuidado: si el rival captura una pieza junto a tu rey, la explosión también lo alcanza!</li>
+        </ul>
+    </div>
+
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/chess.js/0.10.3/chess.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.6.0/dist/confetti.browser.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11.7.32/dist/sweetalert2.all.min.js"></script>
+
+    <script>
+    // === NUCLEO ATOMICO ===
+    // Núcleo de reglas del ajedrez atómico (estilo Lichess).
+    // Funciones puras sobre FEN; única dependencia externa: el constructor
+    // global Chess (chess.js 0.10.3). No toca el DOM.
+    var AT_INICIO = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
+    var AT_FILES = 'abcdefgh';
+
+    function atSq(f, r) { return AT_FILES.charAt(f) + (8 - r); } // r: 0 = fila 8
+    function atFR(sq) { return { f: AT_FILES.indexOf(sq.charAt(0)), r: 8 - parseInt(sq.charAt(1), 10) }; }
+    function atOpp(c) { return c === 'w' ? 'b' : 'w'; }
+
+    function atParsePlacement(placement) {
+        var board = {};
+        var rows = String(placement).split('/');
+        for (var r = 0; r < 8 && r < rows.length; r++) {
+            var f = 0;
+            var row = rows[r];
+            for (var i = 0; i < row.length; i++) {
+                var ch = row.charAt(i);
+                if (ch >= '1' && ch <= '8') { f += parseInt(ch, 10); }
+                else {
+                    board[atSq(f, r)] = { color: ch === ch.toUpperCase() ? 'w' : 'b', type: ch.toLowerCase() };
+                    f++;
+                }
+            }
+        }
+        return board;
+    }
+
+    function atParseFen(fen) {
+        var parts = String(fen).trim().split(/\s+/);
+        var manual = atParsePlacement(parts[0]);
+        var board = manual;
+        // Fuente principal: chess.js. Si su tablero no coincide en número de
+        // piezas con el FEN (p. ej. posiciones sin un rey tras una explosión),
+        // se usa el parseo manual.
+        try {
+            var c = new Chess(fen);
+            var b = c.board();
+            var cb = {};
+            var n = 0;
+            for (var r = 0; r < 8; r++) {
+                for (var f = 0; f < 8; f++) {
+                    var cell = b[r][f];
+                    if (cell) { cb[atSq(f, r)] = { color: cell.color, type: cell.type }; n++; }
+                }
+            }
+            if (n === Object.keys(manual).length) board = cb;
+        } catch (e) { /* se queda el parseo manual */ }
+        return {
+            board: board,
+            turn: parts[1] === 'b' ? 'b' : 'w',
+            castling: parts[2] ? parts[2] : '-',
+            ep: (parts[3] && parts[3] !== '-') ? parts[3] : null,
+            half: parseInt(parts[4] || '0', 10) || 0,
+            full: parseInt(parts[5] || '1', 10) || 1
+        };
+    }
+
+    function atToFen(pos) {
+        var rows = [];
+        for (var r = 0; r < 8; r++) {
+            var s = '', vac = 0;
+            for (var f = 0; f < 8; f++) {
+                var p = pos.board[atSq(f, r)];
+                if (!p) { vac++; }
+                else {
+                    if (vac) { s += vac; vac = 0; }
+                    s += p.color === 'w' ? p.type.toUpperCase() : p.type;
+                }
+            }
+            if (vac) s += vac;
+            rows.push(s);
+        }
+        return rows.join('/') + ' ' + pos.turn + ' ' + (pos.castling ? pos.castling : '-') + ' ' + (pos.ep ? pos.ep : '-') + ' ' + pos.half + ' ' + pos.full;
+    }
+
+    function atFindKing(board, color) {
+        for (var sq in board) {
+            if (board[sq].type === 'k' && board[sq].color === color) return sq;
+        }
+        return null;
+    }
+
+    function atVecinos(sq) {
+        var p = atFR(sq), out = [];
+        for (var df = -1; df <= 1; df++) {
+            for (var dr = -1; dr <= 1; dr++) {
+                if (!df && !dr) continue;
+                var f = p.f + df, r = p.r + dr;
+                if (f >= 0 && f < 8 && r >= 0 && r < 8) out.push(atSq(f, r));
+            }
+        }
+        return out;
+    }
+
+    function atAddPawnMove(moves, from, to, esPromo, capture) {
+        if (esPromo) {
+            ['q', 'r', 'b', 'n'].forEach(function (pr) {
+                moves.push({ from: from, to: to, promotion: pr, capture: !!capture });
+            });
+        } else {
+            moves.push({ from: from, to: to, capture: !!capture });
+        }
+    }
+
+    // Movimientos pseudo-legales de un color (sin filtrar el jaque atómico,
+    // salvo el enroque, que ya valida origen, paso y destino).
+    function atPseudo(pos, color) {
+        var board = pos.board, enemy = atOpp(color), moves = [];
+        Object.keys(board).forEach(function (sq) {
+            var p = board[sq];
+            if (p.color !== color) return;
+            var fr = atFR(sq), f = fr.f, r = fr.r;
+            if (p.type === 'p') {
+                var dir = color === 'w' ? -1 : 1;
+                var startRow = color === 'w' ? 6 : 1;
+                var lastRow = color === 'w' ? 0 : 7;
+                var r1 = r + dir;
+                if (r1 < 0 || r1 > 7) return;
+                var one = atSq(f, r1);
+                if (!board[one]) {
+                    atAddPawnMove(moves, sq, one, r1 === lastRow, false);
+                    var two = atSq(f, r + 2 * dir);
+                    if (r === startRow && !board[two]) moves.push({ from: sq, to: two, capture: false, doble: true });
+                }
+                [-1, 1].forEach(function (df) {
+                    var tf = f + df;
+                    if (tf < 0 || tf > 7) return;
+                    var tsq = atSq(tf, r1);
+                    var t = board[tsq];
+                    if (t && t.color === enemy) {
+                        atAddPawnMove(moves, sq, tsq, r1 === lastRow, true);
+                    } else if (!t && pos.ep === tsq) {
+                        var capSq = atSq(tf, r);
+                        var cp = board[capSq];
+                        if (cp && cp.type === 'p' && cp.color === enemy) {
+                            moves.push({ from: sq, to: tsq, capture: true, alPaso: true, capSq: capSq });
+                        }
+                    }
+                });
+            } else if (p.type === 'n' || p.type === 'k') {
+                var saltos = p.type === 'n'
+                    ? [[1, 2], [2, 1], [2, -1], [1, -2], [-1, -2], [-2, -1], [-2, 1], [-1, 2]]
+                    : [[-1, -1], [0, -1], [1, -1], [-1, 0], [1, 0], [-1, 1], [0, 1], [1, 1]];
+                saltos.forEach(function (s) {
+                    var tf = f + s[0], tr = r + s[1];
+                    if (tf < 0 || tf > 7 || tr < 0 || tr > 7) return;
+                    var tsq = atSq(tf, tr), t = board[tsq];
+                    if (!t) moves.push({ from: sq, to: tsq, capture: false });
+                    else if (t.color === enemy && p.type !== 'k') moves.push({ from: sq, to: tsq, capture: true });
+                    // El rey nunca captura (regla atómica).
+                });
+            } else {
+                var dirs = [];
+                if (p.type === 'b' || p.type === 'q') dirs = dirs.concat([[-1, -1], [1, -1], [-1, 1], [1, 1]]);
+                if (p.type === 'r' || p.type === 'q') dirs = dirs.concat([[0, -1], [0, 1], [-1, 0], [1, 0]]);
+                dirs.forEach(function (d) {
+                    var tf = f + d[0], tr = r + d[1];
+                    while (tf >= 0 && tf < 8 && tr >= 0 && tr < 8) {
+                        var tsq = atSq(tf, tr), t = board[tsq];
+                        if (!t) { moves.push({ from: sq, to: tsq, capture: false }); }
+                        else {
+                            if (t.color === enemy) moves.push({ from: sq, to: tsq, capture: true });
+                            break;
+                        }
+                        tf += d[0]; tr += d[1];
+                    }
+                });
+            }
+        });
+
+        // Enroque: reglas normales; ni en jaque atómico ni pasando por él.
+        if (pos.turn === color) {
+            var home = color === 'w' ? '1' : '8';
+            var reySq = 'e' + home;
+            var rey = board[reySq];
+            if (rey && rey.type === 'k' && rey.color === color) {
+                var derechos = pos.castling || '-';
+                var corto = color === 'w' ? 'K' : 'k';
+                var largo = color === 'w' ? 'Q' : 'q';
+                var torreOk = function (sqT) { var t = board[sqT]; return t && t.type === 'r' && t.color === color; };
+                var libre = function (sqs) { return sqs.every(function (s) { return !board[s]; }); };
+                if (derechos.indexOf(corto) !== -1 && torreOk('h' + home) && libre(['f' + home, 'g' + home])) {
+                    if (!atEnJaque(pos, color, null, true) && !atEnJaque(pos, color, 'f' + home, true) && !atEnJaque(pos, color, 'g' + home, true)) {
+                        moves.push({ from: reySq, to: 'g' + home, capture: false, enroque: 'K' });
+                    }
+                }
+                if (derechos.indexOf(largo) !== -1 && torreOk('a' + home) && libre(['d' + home, 'c' + home, 'b' + home])) {
+                    if (!atEnJaque(pos, color, null, true) && !atEnJaque(pos, color, 'd' + home, true) && !atEnJaque(pos, color, 'c' + home, true)) {
+                        moves.push({ from: reySq, to: 'c' + home, capture: false, enroque: 'Q' });
+                    }
+                }
+            }
+        }
+        return moves;
+    }
+
+    // Solo las capturas pseudo-legales de un color (para detectar jaque
+    // atómico). El rey nunca captura; la captura al paso solo cuenta si es
+    // el turno de ese color (el derecho al paso es inmediato).
+    function atCapturas(pos, color) {
+        var board = pos.board, enemy = atOpp(color), caps = [];
+        Object.keys(board).forEach(function (sq) {
+            var p = board[sq];
+            if (p.color !== color || p.type === 'k') return;
+            var fr = atFR(sq), f = fr.f, r = fr.r;
+            if (p.type === 'p') {
+                var dir = color === 'w' ? -1 : 1;
+                var r1 = r + dir;
+                if (r1 < 0 || r1 > 7) return;
+                [-1, 1].forEach(function (df) {
+                    var tf = f + df;
+                    if (tf < 0 || tf > 7) return;
+                    var tsq = atSq(tf, r1), t = board[tsq];
+                    if (t && t.color === enemy) {
+                        caps.push({ from: sq, to: tsq, capture: true });
+                    } else if (!t && color === pos.turn && pos.ep === tsq) {
+                        var capSq = atSq(tf, r), cp = board[capSq];
+                        if (cp && cp.type === 'p' && cp.color === enemy) {
+                            caps.push({ from: sq, to: tsq, capture: true, alPaso: true, capSq: capSq });
+                        }
+                    }
+                });
+            } else if (p.type === 'n') {
+                [[1, 2], [2, 1], [2, -1], [1, -2], [-1, -2], [-2, -1], [-2, 1], [-1, 2]].forEach(function (s) {
+                    var tf = f + s[0], tr = r + s[1];
+                    if (tf < 0 || tf > 7 || tr < 0 || tr > 7) return;
+                    var t = board[atSq(tf, tr)];
+                    if (t && t.color === enemy) caps.push({ from: sq, to: atSq(tf, tr), capture: true });
+                });
+            } else {
+                var dirs = [];
+                if (p.type === 'b' || p.type === 'q') dirs = dirs.concat([[-1, -1], [1, -1], [-1, 1], [1, 1]]);
+                if (p.type === 'r' || p.type === 'q') dirs = dirs.concat([[0, -1], [0, 1], [-1, 0], [1, 0]]);
+                dirs.forEach(function (d) {
+                    var tf = f + d[0], tr = r + d[1];
+                    while (tf >= 0 && tf < 8 && tr >= 0 && tr < 8) {
+                        var tsq = atSq(tf, tr), t = board[tsq];
+                        if (t) {
+                            if (t.color === enemy) caps.push({ from: sq, to: tsq, capture: true });
+                            break;
+                        }
+                        tf += d[0]; tr += d[1];
+                    }
+                });
+            }
+        });
+        return caps;
+    }
+
+    // Jaque atómico: el rey de `color` (en kingSqOpt o en su casilla) podría
+    // ser explotado por una captura enemiga: (a) capturándolo directamente o
+    // (b) capturando una pieza adyacente a él, siempre que esa captura no
+    // explote al propio rey del atacante. Los reyes no dan jaque.
+    // Con `soloDirecto` = true solo cuenta la amenaza (a): es la que limita
+    // la legalidad de las jugadas y el enroque (regla de Lichess: el ataque
+    // a una pieza junto al rey es una amenaza letal, pero no jaque directo;
+    // por eso tras 1.e4 d5 la jugada exd5 es legal aunque la dama negra
+    // amenace explotar al rey capturando el peón de d2).
+    function atEnJaque(pos, color, kingSqOpt, soloDirecto) {
+        var kingSq = kingSqOpt || atFindKing(pos.board, color);
+        if (!kingSq) return false;
+        var enemy = atOpp(color);
+        var enemyKing = atFindKing(pos.board, enemy);
+        var caps = atCapturas(pos, enemy);
+        for (var i = 0; i < caps.length; i++) {
+            var m = caps[i];
+            var centro = m.alPaso ? m.capSq : m.to;
+            var blast = [centro].concat(atVecinos(centro));
+            if (blast.indexOf(kingSq) === -1) continue;
+            if (soloDirecto && centro !== kingSq) continue;
+            if (enemyKing && blast.indexOf(enemyKing) !== -1) continue;
+            return true;
+        }
+        return false;
+    }
+
+    // Aplica un movimiento interno (de atPseudo) y devuelve la nueva
+    // posición junto con los datos de la explosión, si la hubo.
+    function atAplicarInterno(pos, m) {
+        var board = {};
+        Object.keys(pos.board).forEach(function (s) { board[s] = pos.board[s]; });
+        var pieza = board[m.from];
+        var color = pieza.color;
+        var explota = false, reyExplotado = null, casillas = [];
+
+        delete board[m.from];
+
+        if (m.enroque) {
+            var home = color === 'w' ? '1' : '8';
+            board[m.to] = pieza;
+            if (m.enroque === 'K') { board['f' + home] = board['h' + home]; delete board['h' + home]; }
+            else { board['d' + home] = board['a' + home]; delete board['a' + home]; }
+        } else if (m.capture) {
+            explota = true;
+            var centro = m.alPaso ? m.capSq : m.to;
+            var capturada = m.alPaso ? board[m.capSq] : board[m.to];
+            board[m.to] = m.promotion ? { color: color, type: m.promotion } : pieza;
+            var blast = [centro].concat(atVecinos(centro));
+            var vistos = {};
+            for (var i = 0; i < blast.length; i++) {
+                var s = blast[i];
+                if (vistos[s]) continue;
+                vistos[s] = true;
+                if (s === centro || s === m.to) continue; // se resuelven abajo
+                var p = board[s];
+                if (!p || p.type === 'p') continue; // vacía o peón espectador: sobrevive
+                if (p.type === 'k') reyExplotado = p.color;
+                delete board[s];
+                casillas.push(s);
+            }
+            // La pieza capturada y la que captura siempre explotan.
+            if (capturada && capturada.type === 'k') reyExplotado = capturada.color;
+            if (board[centro]) delete board[centro];
+            if (casillas.indexOf(centro) === -1) casillas.push(centro);
+            if (m.to !== centro) {
+                if (board[m.to]) delete board[m.to];
+                if (casillas.indexOf(m.to) === -1) casillas.push(m.to);
+            }
+        } else {
+            board[m.to] = m.promotion ? { color: color, type: m.promotion } : pieza;
+        }
+
+        // Derechos de enroque: se parte de los del FEN previo y solo se
+        // retiran los afectados (rey movido/explotado, torre fuera de su
+        // casilla inicial por jugada, captura o explosión).
+        var derechos = (pos.castling || '-').split('').filter(function (c) { return 'KQkq'.indexOf(c) !== -1; });
+        var esPieza = function (sq, cp, tp) { var p = board[sq]; return p && p.color === cp && p.type === tp; };
+        if (!esPieza('e1', 'w', 'k')) derechos = derechos.filter(function (c) { return c !== 'K' && c !== 'Q'; });
+        if (!esPieza('h1', 'w', 'r')) derechos = derechos.filter(function (c) { return c !== 'K'; });
+        if (!esPieza('a1', 'w', 'r')) derechos = derechos.filter(function (c) { return c !== 'Q'; });
+        if (!esPieza('e8', 'b', 'k')) derechos = derechos.filter(function (c) { return c !== 'k' && c !== 'q'; });
+        if (!esPieza('h8', 'b', 'r')) derechos = derechos.filter(function (c) { return c !== 'k'; });
+        if (!esPieza('a8', 'b', 'r')) derechos = derechos.filter(function (c) { return c !== 'q'; });
+
+        var nuevoEp = null;
+        if (m.doble) {
+            var pf = atFR(m.from), pt = atFR(m.to);
+            nuevoEp = atSq(pf.f, (pf.r + pt.r) / 2);
+        }
+
+        var newPos = {
+            board: board,
+            turn: atOpp(color),
+            castling: derechos.length ? derechos.join('') : '-',
+            ep: nuevoEp,
+            half: (pieza.type === 'p' || m.capture) ? 0 : pos.half + 1,
+            full: pos.full + (color === 'b' ? 1 : 0)
+        };
+        return { pos: newPos, explota: explota, reyExplotado: reyExplotado, casillas: casillas };
+    }
+
+    function atPublico(m) {
+        var o = { from: m.from, to: m.to, capture: !!m.capture };
+        if (m.promotion) o.promotion = m.promotion;
+        return o;
+    }
+
+    function atomicoMovimientosLegales(fen) {
+        var pos = atParseFen(fen);
+        var color = pos.turn;
+        if (!atFindKing(pos.board, color)) return [];
+        var pseudo = atPseudo(pos, color);
+        var out = [];
+        for (var i = 0; i < pseudo.length; i++) {
+            var m = pseudo[i];
+            var res = atAplicarInterno(pos, m);
+            if (!atFindKing(res.pos.board, color)) continue; // mi rey explotó: ilegal
+            if (res.reyExplotado && res.reyExplotado !== color) { out.push(atPublico(m)); continue; } // exploté al rey enemigo: gano
+            if (atEnJaque(res.pos, color, null, true)) continue; // quedaría en jaque directo
+            out.push(atPublico(m));
+        }
+        return out;
+    }
+
+    function atomicoAplicar(fen, move) {
+        if (!move || !move.from || !move.to) return null;
+        var legales = atomicoMovimientosLegales(fen);
+        var match = null, i, m;
+        for (i = 0; i < legales.length; i++) {
+            m = legales[i];
+            if (m.from === move.from && m.to === move.to && (m.promotion || null) === (move.promotion || null)) { match = m; break; }
+        }
+        if (!match) { // promoción sin especificar: dama por defecto
+            for (i = 0; i < legales.length; i++) {
+                m = legales[i];
+                if (m.from === move.from && m.to === move.to && m.promotion === 'q') { match = m; break; }
+            }
+        }
+        if (!match) return null;
+        var pos = atParseFen(fen);
+        var pseudo = atPseudo(pos, pos.turn);
+        var interno = null;
+        for (i = 0; i < pseudo.length; i++) {
+            var pm = pseudo[i];
+            if (pm.from === match.from && pm.to === match.to && (pm.promotion || null) === (match.promotion || null)) { interno = pm; break; }
+        }
+        if (!interno) return null;
+        var res = atAplicarInterno(pos, interno);
+        return { fen: atToFen(res.pos), explota: res.explota, reyExplotado: res.reyExplotado, casillasExplosion: res.casillas };
+    }
+
+    function atomicoEstado(fen) {
+        var pos = atParseFen(fen);
+        var wk = atFindKing(pos.board, 'w');
+        var bk = atFindKing(pos.board, 'b');
+        if (!wk) return { jaque: false, terminado: { resultado: '0-1', motivo: 'El rey blanco explotó' } };
+        if (!bk) return { jaque: false, terminado: { resultado: '1-0', motivo: 'El rey negro explotó' } };
+        var jaque = atEnJaque(pos, pos.turn);
+        var legs = atomicoMovimientosLegales(fen);
+        if (legs.length === 0) {
+            if (jaque) return { jaque: true, terminado: { resultado: pos.turn === 'w' ? '0-1' : '1-0', motivo: 'Jaque mate atómico' } };
+            return { jaque: false, terminado: { resultado: '1/2-1/2', motivo: 'Ahogado: tablas' } };
+        }
+        return { jaque: jaque, terminado: null };
+    }
+    // === FIN NUCLEO ===
+    </script>
+
+    <script>
+    // ================= INTERFAZ (todo offline) =================
+    var FEN_INICIAL = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
+    var fenActual = FEN_INICIAL;
+    var modo = 'bot'; // 'bot' | '2j'
+    var NIVELES = {
+        1: { prof: 1, error: 0.35, nombre: 'Principiante' },
+        2: { prof: 2, error: 0.12, nombre: 'Intermedio' },
+        3: { prof: 3, error: 0.00, nombre: 'Avanzado' }
+    };
+    var nivel = 1;
+    var seleccion = null;
+    var destinosSel = [];
+    var ultimoOrigen = null, ultimoDestino = null;
+    var historial = [];
+    var terminado = false;
+    var promoPendiente = null;
+    var esperandoBot = false;
+    var FILES = 'abcdefgh';
+
+    var boardEl = document.getElementById('board');
+    var sqLayer = document.getElementById('sqLayer');
+    var hlLayer = document.getElementById('hlLayer');
+    var fxLayer = document.getElementById('fxLayer');
+    var pcLayer = document.getElementById('pcLayer');
+    var promoEl = document.getElementById('promo');
+    var promoBackdrop = document.getElementById('promoBackdrop');
+
+    function sqToFR(sq) { return { f: FILES.indexOf(sq.charAt(0)), r: 8 - parseInt(sq.charAt(1), 10) }; }
+    function frToSq(f, r) { return FILES.charAt(f) + (8 - r); }
+    function turnoActual() { return fenActual.split(' ')[1]; }
+    function pieceTheme(code) { return 'https://chessboardjs.com/img/chesspieces/wikipedia/' + code + '.png'; }
+    function codeDe(cell) { return cell.color + cell.type.toUpperCase(); }
+
+    function construirCasillas() {
+        sqLayer.innerHTML = '';
+        for (var r = 0; r < 8; r++) {
+            for (var f = 0; f < 8; f++) {
+                var d = document.createElement('div');
+                d.className = 'sq ' + (((f + r) % 2 === 0) ? 'light' : 'dark');
+                d.style.left = (f * 12.5) + '%';
+                d.style.top = (r * 12.5) + '%';
+                if (f === 0) {
+                    var c1 = document.createElement('span');
+                    c1.className = 'coord rank'; c1.textContent = (8 - r);
+                    d.appendChild(c1);
+                }
+                if (r === 7) {
+                    var c2 = document.createElement('span');
+                    c2.className = 'coord file'; c2.textContent = FILES.charAt(f);
+                    d.appendChild(c2);
+                }
+                sqLayer.appendChild(d);
+            }
+        }
+    }
+
+    function renderAll() {
+        pcLayer.innerHTML = '';
+        var pos = atParseFen(fenActual);
+        Object.keys(pos.board).forEach(function (sq) {
+            var cell = pos.board[sq];
+            var el = document.createElement('div');
+            el.className = 'piece';
+            el.style.backgroundImage = 'url("' + pieceTheme(codeDe(cell)) + '")';
+            var p = sqToFR(sq);
+            el.style.transform = 'translate(' + (p.f * 100) + '%, ' + (p.r * 100) + '%)';
+            pcLayer.appendChild(el);
+        });
+    }
+
+    function agregarHL(sq, clase) {
+        var p = sqToFR(sq);
+        var d = document.createElement('div');
+        d.className = 'hl ' + clase;
+        d.style.left = (p.f * 12.5) + '%';
+        d.style.top = (p.r * 12.5) + '%';
+        hlLayer.appendChild(d);
+    }
+
+    function pintarResaltados() {
+        hlLayer.innerHTML = '';
+        if (ultimoOrigen && ultimoDestino) {
+            agregarHL(ultimoOrigen, 'hl-last');
+            agregarHL(ultimoDestino, 'hl-last');
+        }
+        var est = atomicoEstado(fenActual);
+        if (est.jaque) {
+            var pos = atParseFen(fenActual);
+            var ksq = atFindKing(pos.board, pos.turn);
+            if (ksq) agregarHL(ksq, 'hl-check');
+        }
+        if (seleccion) {
+            agregarHL(seleccion, 'hl-sel');
+            destinosSel.forEach(function (m) { agregarHL(m.to, m.capture ? 'hl-cap' : 'hl-dot'); });
+        }
+    }
+
+    function seleccionar(sq) {
+        seleccion = sq;
+        destinosSel = sq ? atomicoMovimientosLegales(fenActual).filter(function (m) { return m.from === sq; }) : [];
+        pintarResaltados();
+    }
+
+    function casillaDesdeEvento(e) {
+        var rect = boardEl.getBoundingClientRect();
+        var borde = 4;
+        var f = Math.floor((e.clientX - rect.left - borde) / (rect.width - borde * 2) * 8);
+        var r = Math.floor((e.clientY - rect.top - borde) / (rect.height - borde * 2) * 8);
+        if (f < 0 || f > 7 || r < 0 || r > 7) return null;
+        return frToSq(f, r);
+    }
+
+    boardEl.addEventListener('pointerdown', function (e) {
+        if (terminado || promoPendiente || esperandoBot) return;
+        if (modo === 'bot' && turnoActual() !== 'w') return;
+        var sq = casillaDesdeEvento(e);
+        if (!sq) return;
+        e.preventDefault();
+        if (seleccion && sq !== seleccion && destinosSel.some(function (m) { return m.to === sq; })) {
+            intentarJugada(seleccion, sq);
+            return;
+        }
+        var pos = atParseFen(fenActual);
+        var cell = pos.board[sq];
+        if (cell && cell.color === turnoActual()) seleccionar(sq);
+        else seleccionar(null);
+    });
+
+    function intentarJugada(from, to) {
+        var cand = destinosSel.filter(function (m) { return m.to === to; });
+        if (!cand.length) return;
+        if (cand.some(function (m) { return !!m.promotion; })) {
+            promoPendiente = { from: from, to: to };
+            mostrarPromo(to);
+            return;
+        }
+        aplicarMovimiento({ from: from, to: to, capture: cand[0].capture });
+    }
+
+    function mostrarPromo(to) {
+        var p = sqToFR(to);
+        var turno = turnoActual();
+        promoEl.innerHTML = '';
+        ['q', 'r', 'b', 'n'].forEach(function (t) {
+            var o = document.createElement('div');
+            o.className = 'promo-opt';
+            o.style.backgroundImage = 'url("' + pieceTheme(turno + t.toUpperCase()) + '")';
+            o.addEventListener('click', function (ev) {
+                ev.stopPropagation();
+                var pend = promoPendiente;
+                cerrarPromo();
+                if (pend) aplicarMovimiento({ from: pend.from, to: pend.to, promotion: t, capture: destinosSel.some(function (m) { return m.to === pend.to && m.capture; }) });
+            });
+            promoEl.appendChild(o);
+        });
+        promoEl.style.left = (p.f * 12.5) + '%';
+        promoEl.style.top = turno === 'w' ? '0%' : '50%';
+        promoEl.classList.remove('hidden');
+        promoBackdrop.classList.remove('hidden');
+    }
+
+    function cerrarPromo() {
+        promoPendiente = null;
+        promoEl.classList.add('hidden');
+        promoBackdrop.classList.add('hidden');
+    }
+    promoBackdrop.addEventListener('click', function () { cerrarPromo(); seleccionar(null); });
+
+    var LETRA = { k: 'R', q: 'D', r: 'T', b: 'A', n: 'C', p: '' };
+    function textoJugada(m, res, tipoPieza) {
+        var txt;
+        if (tipoPieza === 'k' && Math.abs(FILES.indexOf(m.to.charAt(0)) - FILES.indexOf(m.from.charAt(0))) === 2) {
+            txt = m.to.charAt(0) === 'g' ? 'O-O' : 'O-O-O';
+        } else if (tipoPieza === 'p') {
+            txt = m.capture ? m.from.charAt(0) + 'x' + m.to : m.to;
+            if (m.promotion) txt += '=' + LETRA[m.promotion];
+        } else {
+            txt = LETRA[tipoPieza] + (m.capture ? 'x' : '') + m.to;
+        }
+        if (res.explota) txt += '💥';
+        return txt;
+    }
+
+    function aplicarMovimiento(m) {
+        var posAntes = atParseFen(fenActual);
+        var pz = posAntes.board[m.from];
+        var res = atomicoAplicar(fenActual, m);
+        if (!res) { renderAll(); return; }
+        m.capture = !!m.capture || res.explota;
+        fenActual = res.fen;
+        ultimoOrigen = m.from;
+        ultimoDestino = m.to;
+        seleccion = null; destinosSel = [];
+        historial.push(textoJugada(m, res, pz ? pz.type : 'p'));
+        renderAll();
+        if (res.explota) mostrarExplosion(res.casillasExplosion);
+        actualizarHistorial();
+        actualizarEstado();
+        if (!terminado && modo === 'bot' && turnoActual() === 'b') {
+            esperandoBot = true;
+            document.getElementById('estadoJuego').innerHTML = '<i class="fas fa-cog fa-spin"></i> El bot está pensando...';
+            window.setTimeout(jugadaBot, 500);
+        }
+    }
+
+    function mostrarExplosion(casillas) {
+        casillas.forEach(function (sq) {
+            var p = sqToFR(sq);
+            var d = document.createElement('div');
+            d.className = 'boom';
+            d.style.left = (p.f * 12.5) + '%';
+            d.style.top = (p.r * 12.5) + '%';
+            d.textContent = '💥';
+            fxLayer.appendChild(d);
+            setTimeout(function () { d.remove(); }, 700);
+        });
+        boardEl.classList.remove('shake');
+        void boardEl.offsetWidth;
+        boardEl.classList.add('shake');
+        setTimeout(function () { boardEl.classList.remove('shake'); }, 360);
+    }
+
+    function actualizarHistorial() {
+        var panel = document.getElementById('moveHistory');
+        var html = '';
+        for (var i = 0; i < historial.length; i += 2) {
+            html += '<div><b>' + ((i / 2) + 1) + '.</b></div> <div>' + historial[i] + '</div> <div style="color:#ffd700;">' + (historial[i + 1] || '') + '</div>';
+        }
+        panel.innerHTML = html;
+        panel.parentElement.scrollTop = panel.parentElement.scrollHeight;
+    }
+
+    function actualizarEstado() {
+        var est = atomicoEstado(fenActual);
+        var ind = document.getElementById('indicadorJaque');
+        if (est.terminado) {
+            terminado = true;
+            ind.innerText = '';
+            var t = est.terminado;
+            var titulo, icono;
+            if (t.resultado === '1/2-1/2') {
+                titulo = '🤝 Tablas';
+                icono = 'info';
+            } else {
+                titulo = t.resultado === '1-0' ? '🏆 ¡Ganan las Blancas!' : '🏆 ¡Ganan las Negras!';
+                icono = (modo === 'bot' && t.resultado !== '1-0') ? 'error' : 'success';
+            }
+            document.getElementById('estadoJuego').innerText = titulo + ' — ' + t.motivo;
+            pintarResaltados();
+            if (modo === 'bot' && t.resultado === '1-0') lanzarConfeti();
+            Swal.fire({ title: titulo, text: t.motivo + ' (' + t.resultado + ')', icon: icono, background: '#1c2541', color: '#fff', confirmButtonColor: '#06d6a0' });
+            return;
+        }
+        terminado = false;
+        ind.innerText = est.jaque ? '⚠️ ¡JAQUE!' : '';
+        var txt;
+        if (modo === 'bot') txt = turnoActual() === 'w' ? '🟢 Tu turno (Blancas)' : '⚫ Turno del bot (Negras)';
+        else txt = turnoActual() === 'w' ? '🟢 Turno de Blancas' : '⚫ Turno de Negras';
+        document.getElementById('estadoJuego').innerText = txt;
+        pintarResaltados();
+    }
+
+    // ================= BOT (negamax con poda alfa-beta) =================
+    var VALOR = { p: 100, n: 300, b: 320, r: 450, q: 800, k: 0 };
+
+    function evaluar(fen, movilidad) {
+        var turno = fen.split(' ')[1];
+        var place = fen.split(' ')[0];
+        var score = 0; // positivo: bueno para Blancas
+        for (var i = 0; i < place.length; i++) {
+            var ch = place.charAt(i);
+            var t = ch.toLowerCase();
+            if (VALOR[t] !== undefined && t !== 'k') {
+                score += (ch === ch.toUpperCase() ? 1 : -1) * VALOR[t];
+            }
+        }
+        var materialSTM = turno === 'w' ? score : -score;
+        return materialSTM + 2 * movilidad; // bonificación pequeña por movilidad
+    }
+
+    function negamax(fen, depth, alpha, beta, ply) {
+        var place = fen.split(' ')[0];
+        if (place.indexOf('K') === -1 || place.indexOf('k') === -1) return -(100000 - ply); // al que le toca le explotaron el rey
+        var legs = atomicoMovimientosLegales(fen);
+        if (legs.length === 0) {
+            var pos = atParseFen(fen);
+            return atEnJaque(pos, pos.turn) ? -(100000 - ply) : 0; // mate o ahogado
+        }
+        if (depth === 0) return evaluar(fen, legs.length);
+        legs.sort(function (a, b) { return (b.capture ? 1 : 0) - (a.capture ? 1 : 0); });
+        var mejor = -Infinity;
+        for (var i = 0; i < legs.length; i++) {
+            var r = atomicoAplicar(fen, legs[i]);
+            if (!r) continue;
+            var v = -negamax(r.fen, depth - 1, -beta, -alpha, ply + 1);
+            if (v > mejor) mejor = v;
+            if (mejor > alpha) alpha = mejor;
+            if (alpha >= beta) break;
+        }
+        return mejor;
+    }
+
+    function elegirJugadaBot() {
+        var legs = atomicoMovimientosLegales(fenActual);
+        if (!legs.length) return null;
+        var i, r;
+        for (i = 0; i < legs.length; i++) { // victoria inmediata: explotar al rey blanco
+            r = atomicoAplicar(fenActual, legs[i]);
+            if (r && r.reyExplotado === 'w') return legs[i];
+        }
+        var cfg = NIVELES[nivel];
+        if (Math.random() < cfg.error) return legs[Math.floor(Math.random() * legs.length)];
+        var orden = legs.slice().sort(function () { return Math.random() - 0.5; });
+        var mejor = -Infinity, mejorMov = orden[0];
+        for (i = 0; i < orden.length; i++) {
+            r = atomicoAplicar(fenActual, orden[i]);
+            if (!r) continue;
+            var v = -negamax(r.fen, cfg.prof - 1, -Infinity, Infinity, 1);
+            if (v > mejor) { mejor = v; mejorMov = orden[i]; }
+        }
+        return mejorMov;
+    }
+
+    function jugadaBot() {
+        esperandoBot = false;
+        if (terminado || turnoActual() !== 'b') return;
+        var m = elegirJugadaBot();
+        if (!m) { actualizarEstado(); return; }
+        aplicarMovimiento(m);
+    }
+
+    // ================= CONTROLES =================
+    function nuevaPartida() {
+        fenActual = FEN_INICIAL;
+        seleccion = null; destinosSel = [];
+        ultimoOrigen = null; ultimoDestino = null;
+        historial = [];
+        terminado = false;
+        promoPendiente = null; esperandoBot = false;
+        cerrarPromo();
+        document.getElementById('moveHistory').innerHTML = '';
+        fxLayer.innerHTML = '';
+        renderAll();
+        document.getElementById('indicadorJaque').innerText = '';
+        document.getElementById('estadoJuego').innerText = '¡Haz tu primer movimiento para iniciar!';
+        pintarResaltados();
+    }
+
+    function cambiarModo() {
+        modo = document.getElementById('selModo').value;
+        document.getElementById('filaNivel').style.display = modo === 'bot' ? 'flex' : 'none';
+        nuevaPartida();
+    }
+
+    function cambiarNivel() {
+        nivel = parseInt(document.getElementById('selNivel').value, 10) || 1;
+    }
+
+    function rendirse() {
+        if (terminado) return;
+        var seRinde = modo === 'bot' ? 'w' : turnoActual();
+        var nombreSeRinde = seRinde === 'w' ? 'Blancas' : 'Negras';
+        var nombreGanador = seRinde === 'w' ? 'Negras' : 'Blancas';
+        Swal.fire({
+            title: '¿Rendirse?', text: 'Se acabará la partida y ganarán las ' + nombreGanador + '.', icon: 'warning',
+            showCancelButton: true, confirmButtonColor: '#d62828', cancelButtonColor: '#3a506b', confirmButtonText: 'Sí, me rindo',
+            background: '#1c2541', color: '#fff'
+        }).then(function (r) {
+            if (r.isConfirmed) {
+                terminado = true;
+                seleccion = null; destinosSel = [];
+                document.getElementById('indicadorJaque').innerText = '';
+                document.getElementById('estadoJuego').innerText = '🏳️ Las ' + nombreSeRinde + ' se rinden — ganan las ' + nombreGanador;
+                pintarResaltados();
+                Swal.fire({ title: '🏆 ¡Ganan las ' + nombreGanador + '!', text: 'Por rendición.', icon: 'info', background: '#1c2541', color: '#fff', confirmButtonColor: '#06d6a0' });
+            }
+        });
+    }
+
+    function lanzarConfeti() {
+        var duration = 3 * 1000;
+        var end = Date.now() + duration;
+        (function frame() {
+            confetti({ particleCount: 5, angle: 60, spread: 55, origin: { x: 0 }, colors: ['#ffd700', '#ff7b00'] });
+            confetti({ particleCount: 5, angle: 120, spread: 55, origin: { x: 1 }, colors: ['#ffd700', '#ff7b00'] });
+            if (Date.now() < end) requestAnimationFrame(frame);
+        }());
+    }
+
+    // --- ARRANQUE ---
+    construirCasillas();
+    renderAll();
+    pintarResaltados();
+    </script>
+</body>
+</html>
