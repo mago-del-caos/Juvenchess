@@ -16,6 +16,14 @@
         .p-chip .pname { font-weight: bold; font-size: 0.9rem; }
         .p-chip .pscore { color: #ffd700; font-family: monospace; font-size: 0.85rem; }
         .p-chip .pstatus { color: #9aa5ce; font-size: 0.72rem; }
+        .p-chip .pteam { display: inline-block; margin-top: 2px; padding: 1px 7px; border-radius: 8px; font-size: 0.7rem; font-weight: bold; color: #0b132b; }
+        .p-chip .pteam.eqA { background: #ffd700; }
+        .p-chip .pteam.eqB { background: #9aa5ce; }
+
+        .config4 { width: 100%; max-width: 560px; background: #1c2541; border: 2px solid #3a506b; border-radius: 8px; padding: 8px 12px; margin-bottom: 8px; box-sizing: border-box; display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; justify-content: center; font-size: 0.9rem; }
+        .config4 label { font-weight: bold; color: #e0e0e0; }
+        .config4 select { background: #0b132b; color: #ffd700; border: 1px solid #3a506b; border-radius: 6px; padding: 5px 7px; font-weight: bold; margin-left: 5px; }
+        .config4 .config-nota { width: 100%; text-align: center; color: #9aa5ce; font-size: 0.78rem; }
         .p-chip.turno { border-color: #ffd700; box-shadow: 0 0 12px rgba(255, 215, 0, 0.45); transform: scale(1.03); }
         .p-chip.eliminado { opacity: 0.45; }
 
@@ -61,6 +69,25 @@
 
     <h1><i class="fas fa-chess"></i> JUVENCHESS · 4 JUGADORES</h1>
 
+    <div class="config4" id="config4">
+        <label>Modo de partida:
+            <select id="modoSel4" onchange="cambioModo4()">
+                <option value="ffa" selected>Todos contra todos</option>
+                <option value="2v2">Equipos 2 vs 2</option>
+                <option value="3v1">Equipos 3 vs 1</option>
+            </select>
+        </label>
+        <label id="solitarioWrap4" style="display:none">Juega solo:
+            <select id="solitarioSel4">
+                <option value="0" selected>Jugador 1 · Rojo</option>
+                <option value="1">Jugador 2 · Azul</option>
+                <option value="2">Jugador 3 · Amarillo</option>
+                <option value="3">Jugador 4 · Verde</option>
+            </select>
+        </label>
+        <div class="config-nota">El modo elegido se aplica al iniciar una partida con «Nueva».</div>
+    </div>
+
     <div class="players-bar" id="playersBar"></div>
     <div class="turn-banner" id="turnoBanner">Cargando…</div>
 
@@ -86,6 +113,9 @@
             <li>Los reyes <b>no se capturan</b>: si al llegar tu turno estás en jaque mate o ahogado (sin movimientos legales), quedas <b>eliminado</b>. Tu rey sale del tablero y tus demás piezas quedan grises: ya no se mueven ni dan jaque, pero sí pueden ser capturadas.</li>
             <li>Puntos: peón 1, caballo y alfil 3, torre 5, reina 9, y 20 puntos por eliminar a un rival con jaque mate.</li>
             <li>Gana el último jugador que quede en pie.</li>
+            <li><b>Equipos 2 vs 2:</b> Rojo y Amarillo (frente a frente) forman el Equipo A contra Azul y Verde, el Equipo B. No puedes capturar las piezas de tu compañero ni darle jaque: sus piezas bloquean como si fueran tuyas. Si caes eliminado pero tu compañero sigue en pie, la partida continúa; gana el equipo que conserve al menos un jugador cuando el equipo rival quede eliminado por completo.</li>
+            <li><b>Equipos 3 vs 1:</b> un jugador (el que elijas en «Juega solo») se enfrenta en solitario a los otros tres, con las mismas reglas de equipo: los tres no se capturan ni se dan jaque entre sí. Si el solitario elimina a los tres, gana él solo; si los tres eliminan al solitario, gana el equipo.</li>
+            <li>En los modos por equipos los puntos siguen siendo individuales, pero el resultado que manda es el del equipo.</li>
             <li>Arrastra la pieza o toca una casilla y luego el destino: los puntos verdes marcan los movimientos legales.</li>
         </ul>
     </div>
@@ -95,6 +125,7 @@
     <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11.7.32/dist/sweetalert2.all.min.js"></script>
 
     <script id="motor4">
+    // === NUCLEO CUATRO ===
     // ============ MOTOR DE AJEDREZ PARA 4 JUGADORES ============
     // Tablero 14x14 con las esquinas 3x3 recortadas (el tablero especial clásico).
     // Coordenadas: f = columna 0..13 (a..n), r = fila 0..13 (rango 1..14, desde abajo).
@@ -113,7 +144,7 @@
         return 'abcdefghijklmn'[f] + (r + 1);
     }
 
-    function estadoInicial4() {
+    function estadoInicial4(modo, solitario) {
         var b = [];
         for (var r = 0; r < 14; r++) { var fila = []; for (var f = 0; f < 14; f++) fila.push(null); b.push(fila); }
         function poner(f, r, t, c) { b[r][f] = { t: t, c: c }; }
@@ -129,8 +160,60 @@
             activos: [true, true, true, true],
             puntos: [0, 0, 0, 0],
             ultimoQueMovio: -1,
-            terminado: false, ganador: -1
+            terminado: false, ganador: -1,
+            modo: (modo === '2v2' || modo === '3v1') ? modo : 'ffa',
+            solitario: (typeof solitario === 'number' && solitario >= 0 && solitario < 4) ? solitario : 0,
+            ganadorEquipo: -1
         };
+    }
+
+    // ============ EQUIPOS ============
+    // Devuelve el equipo del jugador j según el modo de la partida:
+    // - '2v2': equipo 0 = {0, 2} (parejas frente a frente), equipo 1 = {1, 3}.
+    // - '3v1': equipo 0 = el jugador solitario, equipo 1 = los otros tres.
+    // - 'ffa' (todos contra todos): cada jugador es su propio equipo.
+    function equipoDe4(st, j) {
+        if (st && st.modo === '2v2') return j % 2;
+        if (st && st.modo === '3v1') return j === st.solitario ? 0 : 1;
+        return j;
+    }
+
+    function sonAliados4(st, a, b) {
+        return equipoDe4(st, a) === equipoDe4(st, b);
+    }
+
+    // Si un equipo quedó sin jugadores activos, devuelve el equipo ganador
+    // (0 o 1); si ambos equipos tienen alguien en pie, devuelve -1.
+    // Solo tiene sentido en modos por equipos.
+    function equipoGanador4(st) {
+        var hayA = false, hayB = false;
+        for (var j = 0; j < 4; j++) {
+            if (!st.activos[j]) continue;
+            if (equipoDe4(st, j) === 0) hayA = true; else hayB = true;
+        }
+        if (hayA && !hayB) return 0;
+        if (hayB && !hayA) return 1;
+        return -1;
+    }
+
+    // Marca el fin de la partida si corresponde. En modos por equipos la
+    // partida termina cuando un equipo entero queda eliminado (gana el
+    // otro); en todos contra todos, cuando queda un solo jugador activo.
+    function comprobarFin4(st) {
+        if (st.modo === '2v2' || st.modo === '3v1') {
+            var eq = equipoGanador4(st);
+            if (eq === -1) return false;
+            st.terminado = true;
+            st.ganadorEquipo = eq;
+            st.ganador = -1;
+            return true;
+        }
+        if (st.activos.filter(Boolean).length <= 1) {
+            st.terminado = true;
+            st.ganador = st.activos.indexOf(true);
+            return true;
+        }
+        return false;
     }
 
     function piezaEn(st, f, r) { return dentro4(f, r) ? st.b[r][f] : null; }
@@ -144,7 +227,9 @@
             var p = st.b[r][f];
             if (!p) return 1;                          // vacío: sí
             if (p.t === 'k') return 0;                 // los reyes no se capturan
-            return p.c === c ? 0 : 2;                  // propia: no; enemiga: captura
+            if (p.c === c) return 0;                   // propia: no
+            if (sonAliados4(st, p.c, c)) return 0;     // aliada (o gris de un aliado eliminado): bloquea como propia, no se captura
+            return 2;                                  // enemiga: captura
         }
         function deslizar(f, r, df, dr) {
             var nf = f + df, nr = r + dr;
@@ -253,7 +338,7 @@
         var rey = posicionRey4(st, c);
         if (!rey) return false;
         for (var j = 0; j < 4; j++) {
-            if (j !== c && st.activos[j] && casillaAtacada4(st, rey[0], rey[1], j)) return true;
+            if (j !== c && st.activos[j] && !sonAliados4(st, j, c) && casillaAtacada4(st, rey[0], rey[1], j)) return true;
         }
         return false;
     }
@@ -269,7 +354,7 @@
     function movimientosLegales4(st, c) {
         if (!st.activos[c]) return [];
         return pseudoLegales4(st, c).filter(function (mov) {
-            var copia = { b: st.b.map(function (fila) { return fila.slice(); }), activos: st.activos };
+            var copia = { b: st.b.map(function (fila) { return fila.slice(); }), activos: st.activos, modo: st.modo, solitario: st.solitario };
             aplicarEnTablero4(copia, mov);
             return !enJaque4(copia, c);
         });
@@ -303,11 +388,8 @@
     // [{tipo:'eliminado', jugador, porMate}, {tipo:'fin', ganador}]
     function avanzarTurno4(st) {
         var eventos = [];
-        var activosCount = function () { return st.activos.filter(Boolean).length; };
-        if (activosCount() <= 1) {
-            st.terminado = true;
-            st.ganador = st.activos.indexOf(true);
-            eventos.push({ tipo: 'fin', ganador: st.ganador });
+        if (comprobarFin4(st)) {
+            eventos.push({ tipo: 'fin', ganador: st.ganador, equipo: st.ganadorEquipo });
             return eventos;
         }
         var siguiente = st.turno;
@@ -323,16 +405,15 @@
                 st.puntos[st.ultimoQueMovio] += 20;
             }
             eventos.push({ tipo: 'eliminado', jugador: siguiente, porMate: mate });
-            if (activosCount() <= 1) {
-                st.terminado = true;
-                st.ganador = st.activos.indexOf(true);
-                eventos.push({ tipo: 'fin', ganador: st.ganador });
+            if (comprobarFin4(st)) {
+                eventos.push({ tipo: 'fin', ganador: st.ganador, equipo: st.ganadorEquipo });
                 return eventos;
             }
             siguiente = st.turno; // seguir buscando desde el eliminado
         }
         return eventos;
     }
+    // === FIN NUCLEO ===
     </script>
 
     <script>
@@ -447,23 +528,64 @@
         for (let c = 0; c < 4; c++) {
             const d = document.createElement('div');
             d.className = 'p-chip' + (st4.turno === c && !st4.terminado ? ' turno' : '') + (st4.activos[c] ? '' : ' eliminado');
+            let equipoHtml = '';
+            if (st4.modo === '2v2' || st4.modo === '3v1') {
+                const eq = equipoDe4(st4, c);
+                equipoHtml = '<br><span class="pteam ' + (eq === 0 ? 'eqA' : 'eqB') + '">Equipo ' + (eq === 0 ? 'A' : 'B') + '</span>' +
+                    (st4.modo === '3v1' && st4.solitario === c ? ' <span class="pstatus">¡Solo contra tres!</span>' : '');
+            }
             d.innerHTML = '<span class="dot" style="background:' + COLORES4[c] + '"></span>' +
-                '<span class="pname">' + NOMBRES4[c] + '</span><br>' +
+                '<span class="pname">' + NOMBRES4[c] + '</span>' + equipoHtml + '<br>' +
                 '<span class="pscore">' + st4.puntos[c] + ' pts</span><br>' +
                 '<span class="pstatus">' + (st4.activos[c] ? (st4.turno === c && !st4.terminado ? 'En turno' : 'En pie') : 'Eliminado') + '</span>';
             bar.appendChild(d);
         }
     }
 
+    function miembrosEquipo4(eq) {
+        return [0, 1, 2, 3].filter(j => equipoDe4(st4, j) === eq);
+    }
+
     function pintarBanner4(extra) {
         if (st4.terminado) {
-            banner4.innerHTML = '🏆 ¡Ganó <b>' + NOMBRES4[st4.ganador] + '</b> con ' + st4.puntos[st4.ganador] + ' puntos!';
+            if ((st4.modo === '2v2' || st4.modo === '3v1') && st4.ganadorEquipo >= 0) {
+                if (st4.modo === '3v1' && st4.ganadorEquipo === 0) {
+                    banner4.innerHTML = '🏆 ¡<b>' + NOMBRES4[st4.solitario] + '</b> ganó SOLO contra los tres!';
+                } else {
+                    banner4.innerHTML = '🏆 ¡Ganó el <b>Equipo ' + (st4.ganadorEquipo === 0 ? 'A' : 'B') + '</b> (' +
+                        miembrosEquipo4(st4.ganadorEquipo).map(j => NOMBRES4[j]).join(', ') + ')!';
+                }
+            } else {
+                banner4.innerHTML = '🏆 ¡Ganó <b>' + NOMBRES4[st4.ganador] + '</b> con ' + st4.puntos[st4.ganador] + ' puntos!';
+            }
             return;
         }
         let txt = 'Turno de <b style="color:' + COLORES4[st4.turno] + '">' + NOMBRES4[st4.turno] + '</b>';
         if (enJaque4(st4, st4.turno)) txt += ' · ⚠️ ¡Está en jaque!';
         if (extra) txt += ' · ' + extra;
         banner4.innerHTML = txt;
+    }
+
+    function anunciarVictoria4() {
+        sonido4('victoria');
+        let titulo, detalle = '';
+        if ((st4.modo === '2v2' || st4.modo === '3v1') && st4.ganadorEquipo >= 0) {
+            const eq = st4.ganadorEquipo;
+            const letra = eq === 0 ? 'A' : 'B';
+            if (st4.modo === '3v1' && eq === 0) {
+                titulo = '🏆 ¡' + NOMBRES4[st4.solitario] + ' ganó SOLO contra los tres!';
+            } else {
+                titulo = '🏆 ¡Ganó el Equipo ' + letra + '!';
+            }
+            detalle = 'Equipo ' + letra + ': ' + miembrosEquipo4(eq).map(j => '<b style="color:' + COLORES4[j] + '">' + NOMBRES4[j] + '</b>').join(', ') + '<br>';
+        } else {
+            titulo = '🏆 ¡Ganó ' + NOMBRES4[st4.ganador] + '!';
+        }
+        Swal.fire({
+            title: titulo,
+            html: detalle + 'Puntos finales:<br>' + NOMBRES4.map((n, c) => '<b style="color:' + COLORES4[c] + '">' + n + '</b>: ' + st4.puntos[c]).join(' · '),
+            icon: 'success', background: '#1c2541', color: '#fff', confirmButtonColor: '#06d6a0', confirmButtonText: 'Jugar otra vez'
+        }).then(() => nuevaPartida(true));
     }
 
     function log4(texto) {
@@ -526,14 +648,7 @@
                 sonido4('eliminado');
             }
             if (ev.tipo === 'fin') {
-                sonido4('victoria');
-                setTimeout(() => {
-                    Swal.fire({
-                        title: '🏆 ¡Ganó ' + NOMBRES4[ev.ganador] + '!',
-                        html: 'Puntos finales:<br>' + NOMBRES4.map((n, c) => '<b style="color:' + COLORES4[c] + '">' + n + '</b>: ' + st4.puntos[c]).join(' · '),
-                        icon: 'success', background: '#1c2541', color: '#fff', confirmButtonColor: '#06d6a0', confirmButtonText: 'Jugar otra vez'
-                    }).then(() => nuevaPartida(true));
-                }, 450);
+                setTimeout(() => anunciarVictoria4(), 450);
             }
         });
 
@@ -627,16 +742,29 @@
     board4El.addEventListener('pointercancel', finArrastre4);
 
     // ============ CONTROLES ============
+    function cambioModo4() {
+        const modo = document.getElementById('modoSel4').value;
+        document.getElementById('solitarioWrap4').style.display = modo === '3v1' ? '' : 'none';
+    }
+
     function nuevaPartida(silenciosa) {
         const arrancar = () => {
-            st4 = estadoInicial4();
+            const modo = document.getElementById('modoSel4').value;
+            const solitario = parseInt(document.getElementById('solitarioSel4').value, 10);
+            st4 = estadoInicial4(modo, solitario);
             seleccion4 = null; destinos4 = []; ultMov4 = null; arrastrando4 = null;
             log4El.innerHTML = '';
             renderAll4();
             pintarChips4();
             pintarBanner4();
             pintarResaltados4();
-            log4('Nueva partida: mueve primero <b style="color:' + COLORES4[0] + '">Rojo</b>.');
+            if (st4.modo === '2v2') {
+                log4('Nueva partida por equipos 2 vs 2: <b>Equipo A</b> (Rojo y Amarillo) contra <b>Equipo B</b> (Azul y Verde). Mueve primero <b style="color:' + COLORES4[0] + '">Rojo</b>.');
+            } else if (st4.modo === '3v1') {
+                log4('Nueva partida 3 vs 1: <b style="color:' + COLORES4[st4.solitario] + '">' + NOMBRES4[st4.solitario] + '</b> juega solo contra los otros tres. Mueve primero <b style="color:' + COLORES4[0] + '">Rojo</b>.');
+            } else {
+                log4('Nueva partida: mueve primero <b style="color:' + COLORES4[0] + '">Rojo</b>.');
+            }
         };
         if (silenciosa) { arrancar(); return; }
         Swal.fire({
@@ -661,14 +789,7 @@
             st4.ultimoQueMovio = -1;
             const eventos = avanzarTurno4(st4);
             eventos.forEach(ev => {
-                if (ev.tipo === 'fin') {
-                    sonido4('victoria');
-                    Swal.fire({
-                        title: '🏆 ¡Ganó ' + NOMBRES4[ev.ganador] + '!',
-                        html: 'Puntos finales:<br>' + NOMBRES4.map((n, cc) => '<b style="color:' + COLORES4[cc] + '">' + n + '</b>: ' + st4.puntos[cc]).join(' · '),
-                        icon: 'success', background: '#1c2541', color: '#fff', confirmButtonColor: '#06d6a0', confirmButtonText: 'Jugar otra vez'
-                    }).then(() => nuevaPartida(true));
-                }
+                if (ev.tipo === 'fin') anunciarVictoria4();
             });
             renderAll4();
             pintarChips4();
