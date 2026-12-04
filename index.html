@@ -21,6 +21,17 @@
         button { background-color: #06d6a0; color: #0b132b; font-weight: bold; padding: 12px; border: none; border-radius: 8px; cursor: pointer; width: 100%; font-size: 1.1rem; margin-top: 15px; transition: 0.3s; }
         button:hover { background-color: #05b383; }
         .loader { display: none; margin-top: 15px; color: #ffd700; font-weight: bold; font-size: 0.9rem; }
+
+        /* CLAVE DE GROQ (BYOK, compartida por todos los modos) */
+        .groq-box { margin-top: 22px; border-top: 2px solid #3a506b; padding-top: 15px; text-align: left; }
+        .groq-titulo { color: #ffd700; font-weight: bold; font-size: 0.95rem; text-align: center; }
+        .groq-nota { color: #9aa5ce; font-size: 0.8rem; line-height: 1.45; margin: 8px 0; }
+        .groq-nota a { color: #06d6a0; }
+        .groq-btns { display: flex; gap: 8px; }
+        .groq-btns button { margin-top: 8px; padding: 9px; font-size: 0.9rem; }
+        .groq-btn-quitar { background-color: #3a506b; color: #ffffff; }
+        .groq-btn-quitar:hover { background-color: #2b3d54; }
+        .groq-estado { margin-top: 8px; font-size: 0.82rem; color: #06d6a0; min-height: 1em; text-align: center; }
     </style>
 </head>
 <body>
@@ -40,14 +51,54 @@
         <button onclick="login()"><i class="fas fa-sign-in-alt"></i> Entrar a la Arena</button>
         
         <div id="loader" class="loader"><i class="fas fa-spinner fa-spin"></i> Conectando al servidor...</div>
+
+        <div class="groq-box">
+            <div class="groq-titulo"><i class="fas fa-key"></i> Clave de Groq (opcional)</div>
+            <p class="groq-nota">Si guardas tu clave, los bots del Ajedrez Múltiple podrán pensar con IA. La clave se guarda <b>solo en este navegador</b> y nunca se sube a ningún servidor de JuvenChess: solo la usa tu navegador para llamar directamente a Groq. Consíguela gratis en <a href="https://console.groq.com/keys" target="_blank" rel="noopener">console.groq.com/keys</a>.</p>
+            <input type="password" id="groqKey" placeholder="gsk_..." autocomplete="off">
+            <div class="groq-btns">
+                <button type="button" onclick="guardarGroq()"><i class="fas fa-save"></i> Guardar</button>
+                <button type="button" class="groq-btn-quitar" onclick="quitarGroq()"><i class="fas fa-trash"></i> Quitar</button>
+            </div>
+            <div id="groqEstado" class="groq-estado"></div>
+        </div>
     </div>
 
     <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11.7.32/dist/sweetalert2.all.min.js"></script>
     <script>
+        // Clave de Groq (BYOK): vive solo en este navegador y es compartida
+        // por todos los modos de JuvenChess. Los localStorage.clear() de la
+        // sesión la preservan; solo se borra con el botón «Quitar».
+        const GROQ_KEY_LS = 'juvenchess_groq_key';
+        function limpiarPreservandoGroq() {
+            const g = localStorage.getItem(GROQ_KEY_LS);
+            localStorage.clear();
+            if (g) localStorage.setItem(GROQ_KEY_LS, g);
+        }
+        function pintarEstadoGroq() {
+            const hay = !!(localStorage.getItem(GROQ_KEY_LS) || '').trim();
+            document.getElementById('groqEstado').textContent = hay ? '✔ Clave guardada en este navegador.' : '';
+            document.getElementById('groqKey').placeholder = hay ? 'Clave guardada (escribe otra para cambiarla)' : 'gsk_...';
+        }
+        function guardarGroq() {
+            const v = document.getElementById('groqKey').value.trim();
+            if (!v) { Swal.fire('Sin clave', 'Escribe primero tu clave de Groq.', 'warning'); return; }
+            localStorage.setItem(GROQ_KEY_LS, v);
+            document.getElementById('groqKey').value = '';
+            pintarEstadoGroq();
+            Swal.fire('Clave guardada', 'Los bots del Ajedrez Múltiple podrán pensar con Groq en este navegador.', 'success');
+        }
+        function quitarGroq() {
+            localStorage.removeItem(GROQ_KEY_LS);
+            document.getElementById('groqKey').value = '';
+            pintarEstadoGroq();
+            Swal.fire('Clave eliminada', 'Los bots volverán a jugar solo con el motor local.', 'info');
+        }
+
         // Escudo anti-bucle de redirección
         const currentUser = localStorage.getItem('username');
         const rol = localStorage.getItem('rol');
-        
+
         if (currentUser && currentUser.trim() !== '' && currentUser !== 'undefined' && currentUser !== 'null') {
             if (rol === 'admin' || rol === 'Admin') {
                 window.location.href = 'admin.html';
@@ -55,7 +106,7 @@
                 window.location.href = 'menu.html';
             }
         } else {
-            localStorage.clear();
+            limpiarPreservandoGroq();
         }
 
         const API_URL = 'https://juvenchess-api.adrian-camelot32.workers.dev';
@@ -81,8 +132,8 @@
                 document.getElementById('loader').style.display = 'none';
 
                 if (response.ok && data.success) {
-                    localStorage.clear();
-                    
+                    limpiarPreservandoGroq();
+
                     localStorage.setItem('username', data.username);
                     localStorage.setItem('rol', data.rol);
                     if (data.avatar) {
@@ -106,6 +157,8 @@
         document.getElementById('password').addEventListener('keypress', function (e) {
             if (e.key === 'Enter') login();
         });
+
+        pintarEstadoGroq();
     </script>
 </body>
 </html>
