@@ -23,7 +23,8 @@
         .p-chip .pname { font-weight: bold; font-size: 0.9rem; }
         .p-chip .pscore { color: #ffd700; font-family: monospace; font-size: 0.85rem; }
         .p-chip .pstatus { color: #9aa5ce; font-size: 0.72rem; }
-        .p-chip.reina { border-color: #e040fb; background: #2a1538; }
+        .p-chip.reina { border-color: #161616; background: #101216; box-shadow: 0 0 0 1px rgba(255,255,255,0.55); }
+        .p-chip.reina .dot { box-shadow: 0 0 0 2px rgba(255,255,255,0.85); }
         .p-chip.turno { border-color: #ffd700; box-shadow: 0 0 12px rgba(255, 215, 0, 0.45); transform: scale(1.03); }
         .p-chip.eliminado { opacity: 0.45; }
 
@@ -901,7 +902,8 @@
     <script>
     // ============ INTERFAZ DE LA REINA DE LOS CABALLOS ============
     const GLIFOS4 = { k: '♚', q: '♛', r: '♜', b: '♝', n: '♞', p: '♟' };
-    const COLORES4 = ['#e53935', '#1e88e5', '#f9a825', '#43a047', '#ff6d00', '#8e24aa', '#ec407a', '#4fc3f7', '#9ccc65', '#8d6e63', '#26a69a', '#e040fb', '#e040fb']; // acentos de las etiquetas y los puntos de cada asiento en los paneles; el índice 12 es el asiento propio de la Reina (este tono es solo su acento en la interfaz: sus piezas se pintan negras con la clase .p4.c12)
+    const COLORES4 = ['#e53935', '#1e88e5', '#f9a825', '#43a047', '#ff6d00', '#8e24aa', '#ec407a', '#4fc3f7', '#9ccc65', '#8d6e63', '#26a69a', '#e040fb', '#161616']; // acentos de las etiquetas y los puntos de cada asiento en los paneles; el índice 12 es el asiento propio de la Reina y su acento es negro, como sus piezas (clase .p4.c12); el punto y el borde de su tarjeta llevan un filete claro en el CSS para leerse sobre los paneles oscuros
+    const TEXTO_REINA4 = '#f5f5f5'; // color de las etiquetas de texto de la Reina («La Reina», «Caballo de la Reina») en paneles y registros: claro, porque su acento negro no se leería sobre el fondo oscuro
     const board4El = document.getElementById('board4');
     const sqLayer4 = document.getElementById('sqLayer4');
     const hlLayer4 = document.getElementById('hlLayer4');
@@ -1082,7 +1084,7 @@
             sonido4('eliminado');
             Swal.fire({
                 title: '💀 La Reina ha resistido',
-                html: 'Todos los ejércitos jugadores fueron eliminados.<br>Puntos finales:<br>' + listaPuntos4() + '<br><b style="color:' + COLORES4[ASIENTO_REINA4] + '">La Reina</b>: ' + st4.puntos[ASIENTO_REINA4],
+                html: 'Todos los ejércitos jugadores fueron eliminados.<br>Puntos finales:<br>' + listaPuntos4() + '<br><b style="color:' + TEXTO_REINA4 + '">La Reina</b>: ' + st4.puntos[ASIENTO_REINA4],
                 icon: 'error', background: '#1c2541', color: '#fff', confirmButtonColor: '#06d6a0', confirmButtonText: 'Reintentarlo'
             }).then(() => nuevaPartida(true));
         }
@@ -1211,7 +1213,7 @@
             const res = hacerMovimiento4(st4, mov);
             ultMov4 = mov;
             animarMovimiento4(mov, res);
-            let texto = '<b style="color:' + COLORES4[ASIENTO_REINA4] + '">Caballo de la Reina</b>: ♞ ' +
+            let texto = '<b style="color:' + TEXTO_REINA4 + '">Caballo de la Reina</b>: ♞ ' +
                 nombreCasilla4(mov.de[0], mov.de[1]) + ' → ' + nombreCasilla4(mov.a[0], mov.a[1]);
             if (res.capturada) texto += ' · captura ' + GLIFOS4[res.capturada.t] + ' (+' + VALORES4[res.capturada.t] + ')';
             log4(texto);
