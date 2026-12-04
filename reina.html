@@ -127,8 +127,8 @@
         <h3><i class="fas fa-book"></i> Cómo se juega</h3>
         <ul>
             <li><b>Reina de los Caballos</b>: asalto cooperativo en el tablero grande del Ajedrez Múltiple (30×30, sin las esquinas). Pueden entrar de <b>1 a 12 jugadores</b> y <b>todos formáis un solo equipo</b>: no podéis capturaros entre vosotros y vuestras piezas se bloquean como aliadas.</li>
-            <li>En el centro espera <b>la Reina 👑</b>, una única pieza enemiga de color magenta. <b>No se mueve</b>: es el objetivo. Pero cuidado: una vez por su turno <b>fulmina a la pieza jugadora adyacente más valiosa</b> (sin desplazarse), así que no acampéis pegados a ella.</li>
-            <li>En cada turno de la Reina aparecen <b>de 1 a 3 caballos 🐴</b> de su color en casillas libres cercanas a ella (tope: 10 caballos a la vez). Los caballos se mueven como caballos normales y priorizan defenderla: capturar a las piezas que se acerquen o la amenacen y cubrir su anillo.</li>
+            <li>En el centro espera <b>la Reina 👑</b>, una única pieza enemiga de color magenta. <b>No se mueve</b>: es el objetivo. Su única arma es invocar caballos: empieza la partida <b>sin ninguno</b> y en su primer turno invoca <b>1 caballo 🐴</b> en una casilla libre cercana a ella.</li>
+            <li>A partir de ahí, al inicio de cada turno de la Reina <b>cada caballo genera otro caballo</b> en una casilla libre junto a él: la manada se duplica y <b>no tiene límite</b>. Los caballos se mueven como caballos normales y priorizan defenderla: capturar a las piezas que se acerquen o la amenacen y cubrir su anillo.</li>
             <li>Vuestros ejércitos se colocan como en el Ajedrez Múltiple de 12 (cada asiento con su rey y su juego de piezas, en su lado del tablero); con menos de 12 jugadores se usan solo los asientos ocupados.</li>
             <li>Las piezas se mueven como en el ajedrez clásico; no hay enroque ni captura al paso, y el peón corona a Reina al llegar al final de su línea, como en el Múltiple.</li>
             <li>Los reyes <b>no se capturan</b>: si al llegar tu turno estás en jaque mate o ahogado, tu ejército queda <b>eliminado</b> y tus piezas quedan grises (los caballos de la Reina sí pueden capturarlas; tus compañeros, no).</li>
@@ -659,9 +659,6 @@
     // colocan como en el Múltiple de 12; con menos jugadores se usan solo
     // los asientos ocupados (los demás quedan sin piezas e inactivos).
     var ASIENTO_REINA4 = 11;
-    // Tope de caballos simultáneos de la Reina: con 1-3 invocaciones por
-    // turno el asedio se mantiene vivo sin saturar el tablero ni el cálculo.
-    var TOPE_CABALLOS_REINA4 = 10;
 
     function estadoInicialReina(jugadores) {
         if (typeof jugadores !== 'number' || jugadores < 1 || jugadores > 12) jugadores = 4;
@@ -711,51 +708,62 @@
         return false;
     }
 
-    // Defensa de la Reina: ella NO se mueve, pero una vez por su turno
-    // fulmina a la pieza jugadora adyacente más valiosa (sin desplazarse y
-    // sin poder tocar a los reyes, que nunca se capturan en este juego).
-    // Devuelve {pieza, en} de la pieza fulminada, o null si no había ninguna.
-    function defensaReina(st) {
-        var pos = posicionReina(st);
-        if (!pos) return null;
-        var mejor = null, mejorValor = -1;
-        for (var dr = -1; dr <= 1; dr++) for (var df = -1; df <= 1; df++) {
-            if (!df && !dr) continue;
-            var f = pos[0] + df, r = pos[1] + dr;
-            var p = piezaEn(st, f, r);
-            if (p && p.c !== ASIENTO_REINA4 && p.t !== 'k' && VALORES4[p.t] > mejorValor) {
-                mejorValor = VALORES4[p.t];
-                mejor = { pieza: p, en: [f, r] };
-            }
-        }
-        if (!mejor) return null;
-        st.b[mejor.en[1]][mejor.en[0]] = null;
-        st.puntos[ASIENTO_REINA4] += VALORES4[mejor.pieza.t];
-        return mejor;
-    }
-
-    // Invoca de 1 a 3 caballos en casillas libres cercanas a la Reina
-    // (anillo de distancia de Chebyshev ≤ 2), sin pasar del tope simultáneo.
-    // Devuelve las posiciones donde aparecieron.
+    // Invocación de la Reina, al inicio de su turno. Es su ÚNICA acción
+    // (no se mueve ni elimina piezas directamente):
+    // - Si no tiene ningún caballo, invoca exactamente 1 en una casilla
+    //   libre cercana a ella (anillo de distancia de Chebyshev ≤ 2).
+    // - Si ya tiene caballos, CADA caballo existente genera otro caballo:
+    //   el nuevo aparece en una casilla libre adyacente a su generador;
+    //   si las adyacentes están ocupadas, en una casilla libre a salto de
+    //   caballo del generador; si tampoco hay, ese caballo no genera en
+    //   este turno. No hay límite de caballos.
+    // La lista de generadores se toma antes de invocar: los recién
+    // generados no generan en el mismo turno. Devuelve las posiciones
+    // donde aparecieron los nuevos caballos.
     function generarCaballosReina(st, azar) {
         azar = azar || Math.random;
         var pos = posicionReina(st);
         if (!pos) return [];
-        var actuales = contarCaballosReina(st);
-        if (actuales >= TOPE_CABALLOS_REINA4) return [];
-        var libres = [];
-        for (var dr = -2; dr <= 2; dr++) for (var df = -2; df <= 2; df++) {
-            if (!df && !dr) continue;
-            var f = pos[0] + df, r = pos[1] + dr;
-            if (dentro4(f, r, st.L) && !st.b[r][f]) libres.push([f, r]);
+        var caballos = [];
+        var f, r, p;
+        for (r = 0; r < st.L; r++) for (f = 0; f < st.L; f++) {
+            p = st.b[r][f];
+            if (p && p.c === ASIENTO_REINA4 && p.t === 'n') caballos.push([f, r]);
         }
-        var cuantos = Math.min(1 + Math.floor(azar() * 3), libres.length, TOPE_CABALLOS_REINA4 - actuales);
         var puestos = [];
-        for (var i = 0; i < cuantos; i++) {
-            var idx = Math.floor(azar() * libres.length) % libres.length;
-            var sq = libres.splice(idx, 1)[0];
+        function invocarEn(candidatas) {
+            var idx = Math.floor(azar() * candidatas.length) % candidatas.length;
+            var sq = candidatas[idx];
             st.b[sq[1]][sq[0]] = { t: 'n', c: ASIENTO_REINA4 };
             puestos.push(sq);
+        }
+        if (!caballos.length) {
+            var libres = [];
+            for (var dr = -2; dr <= 2; dr++) for (var df = -2; df <= 2; df++) {
+                if (!df && !dr) continue;
+                var f2 = pos[0] + df, r2 = pos[1] + dr;
+                if (dentro4(f2, r2, st.L) && !st.b[r2][f2]) libres.push([f2, r2]);
+            }
+            if (libres.length) invocarEn(libres);
+            return puestos;
+        }
+        var saltos = [[1, 2], [2, 1], [2, -1], [1, -2], [-1, -2], [-2, -1], [-2, 1], [-1, 2]];
+        for (var i = 0; i < caballos.length; i++) {
+            var g = caballos[i];
+            var candidatas = [];
+            var dr3, df3, f3, r3;
+            for (dr3 = -1; dr3 <= 1; dr3++) for (df3 = -1; df3 <= 1; df3++) {
+                if (!df3 && !dr3) continue;
+                f3 = g[0] + df3; r3 = g[1] + dr3;
+                if (dentro4(f3, r3, st.L) && !st.b[r3][f3]) candidatas.push([f3, r3]);
+            }
+            if (!candidatas.length) {
+                for (var s = 0; s < saltos.length; s++) {
+                    var f4 = g[0] + saltos[s][0], r4 = g[1] + saltos[s][1];
+                    if (dentro4(f4, r4, st.L) && !st.b[r4][f4]) candidatas.push([f4, r4]);
+                }
+            }
+            if (candidatas.length) invocarEn(candidatas);
         }
         return puestos;
     }
@@ -801,15 +809,15 @@
         return mejores[Math.floor(azar() * mejores.length) % mejores.length];
     }
 
-    // Turno completo de la Reina, sin avanzar el turno: defensa (fulmina a
-    // una pieza adyacente), invocación de 1 a 3 caballos y movimiento de
-    // todos sus caballos (incluidos los recién invocados). Devuelve un
-    // resumen {fulminada, generados, movimientos} para el registro.
+    // Turno completo de la Reina, sin avanzar el turno: invocación al
+    // inicio (su única acción: el primer caballo si no tiene ninguno, o
+    // la duplicación de los que ya tiene) y movimiento de todos sus
+    // caballos (incluidos los recién invocados). Devuelve un resumen
+    // {generados, movimientos} para el registro.
     function turnoReina(st, azar) {
         azar = azar || Math.random;
-        var resumen = { fulminada: null, generados: [], movimientos: [] };
+        var resumen = { generados: [], movimientos: [] };
         if (!reinaViva(st)) return resumen;
-        resumen.fulminada = defensaReina(st);
         resumen.generados = generarCaballosReina(st, azar);
         var caballos = [];
         for (var r = 0; r < st.L; r++) for (var f = 0; f < st.L; f++) {
@@ -1116,18 +1124,12 @@
         await esperar4(650);
         if (st4 !== partida || st4.terminado) { reinaMoviendo4 = false; return; }
 
-        const fulm = defensaReina(st4);
-        if (fulm) {
-            log4('👑 ¡La Reina fulmina a ' + GLIFOS4[fulm.pieza.t] + ' de <b style="color:' + COLORES4[fulm.pieza.c] + '">' + NOMBRES4[fulm.pieza.c] + '</b> por acercarse demasiado!');
-            sonido4('captura');
-            renderAll4(); pintarChips4();
-            await esperar4(450);
-            if (st4 !== partida || st4.terminado) { reinaMoviendo4 = false; return; }
-        }
-
+        const antes = contarCaballosReina(st4);
         const gen = generarCaballosReina(st4, Math.random);
         if (gen.length) {
-            log4('🐴 La Reina invoca ' + gen.length + (gen.length === 1 ? ' caballo' : ' caballos') + ' en su defensa (total: ' + contarCaballosReina(st4) + ').');
+            log4(antes === 0
+                ? '🐴 La Reina invoca a su primer caballo (total: ' + contarCaballosReina(st4) + ').'
+                : '🐴 Cada caballo genera otro: nacen ' + gen.length + (gen.length === 1 ? ' caballo nuevo' : ' caballos nuevos') + ' (total: ' + contarCaballosReina(st4) + ').');
             sonido4('mover');
             renderAll4(); pintarChips4();
             await esperar4(450);
@@ -1440,7 +1442,7 @@
     pintarChips4();
     pintarBanner4();
     pintarResaltados4();
-    log4('Partida lista: el equipo mueve primero (<b style="color:' + COLORES4[0] + '">Rojo</b>). La Reina 👑 espera en el centro con sus caballos. ¡A por ella!');
+    log4('Partida lista: el equipo mueve primero (<b style="color:' + COLORES4[0] + '">Rojo</b>). La Reina 👑 espera sola en el centro: en su primer turno invocará a su primer caballo 🐴. ¡A por ella!');
     </script>
 </body>
 </html>
