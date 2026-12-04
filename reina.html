@@ -63,7 +63,7 @@
         .p4.c9 span { color: #8d6e63; }
         .p4.c10 span { color: #26a69a; }
         .p4.c11 span { color: #e040fb; }
-        .p4.c12 span { color: #e040fb; }
+        .p4.c12 span { color: #161616; text-shadow: 0 0 3px rgba(255,255,255,0.95), 0 0 8px rgba(255,255,255,0.7), 0 2px 3px rgba(255,255,255,0.45); }
         .p4.muerta span { color: #9e9e9e; }
         .p4.muerta { opacity: 0.5; }
         .p4.drag { transition: none; z-index: 10; cursor: grabbing; filter: drop-shadow(0 10px 8px rgba(0,0,0,0.5)); }
@@ -128,7 +128,7 @@
         <h3><i class="fas fa-book"></i> Cómo se juega</h3>
         <ul>
             <li><b>Reina de los Caballos</b>: asalto cooperativo en el tablero grande del Ajedrez Múltiple (30×30, sin las esquinas). Pueden entrar de <b>1 a 12 jugadores</b> y <b>todos formáis un solo equipo</b>: no podéis capturaros entre vosotros y vuestras piezas se bloquean como aliadas.</li>
-            <li>En el centro espera <b>la Reina 👑</b>, una única pieza enemiga de color magenta. <b>No se mueve</b>: es el objetivo. Su única arma es invocar caballos: empieza la partida <b>sin ninguno</b> y en su primer turno invoca <b>1 caballo 🐴</b> en una casilla libre cercana a ella.</li>
+            <li>En el centro espera <b>la Reina 👑</b>, una única pieza enemiga de color negro. <b>No se mueve</b>: es el objetivo. Su única arma es invocar caballos: empieza la partida <b>sin ninguno</b> y en su primer turno invoca <b>1 caballo 🐴</b> en una casilla libre cercana a ella.</li>
             <li>A partir de ahí, al inicio de cada turno de la Reina <b>cada caballo genera otro caballo</b> en la casilla libre más cercana a él (buscando en anillos crecientes si las de al lado están ocupadas): la manada se duplica y <b>no tiene límite</b>. Una pequeña guardia de caballos se queda junto a la Reina defendiéndola; <b>el resto de la manada explora todo el tablero</b> y caza a vuestros ejércitos allá donde estén.</li>
             <li>Vuestros ejércitos se colocan como en el Ajedrez Múltiple de 12 (cada asiento con su rey y su juego de piezas, en su lado del tablero); con menos de 12 jugadores se usan solo los asientos ocupados.</li>
             <li>Las piezas se mueven como en el ajedrez clásico; no hay enroque ni captura al paso, y el peón corona a Reina al llegar al final de su línea, como en el Múltiple.</li>
@@ -660,7 +660,7 @@
     // identidad es única a propósito: si compartiera índice con un asiento
     // de jugador (antes era el 11, «Magenta»), al caer ese jugador la
     // contabilidad de equipos daba la partida por terminada. Su aspecto
-    // sigue siendo magenta, como el del asiento 11, pero sus puntos, su
+    // es negro, un color que ningún asiento de jugador usa, y sus puntos, su
     // actividad y su equipo son solo suyos. En esta copia del núcleo,
     // equipoDe4 con modo 'reina' devuelve equipo 0 para todos los
     // jugadores y equipo 1 para la Reina, así que los jugadores no pueden
@@ -901,7 +901,7 @@
     <script>
     // ============ INTERFAZ DE LA REINA DE LOS CABALLOS ============
     const GLIFOS4 = { k: '♚', q: '♛', r: '♜', b: '♝', n: '♞', p: '♟' };
-    const COLORES4 = ['#e53935', '#1e88e5', '#f9a825', '#43a047', '#ff6d00', '#8e24aa', '#ec407a', '#4fc3f7', '#9ccc65', '#8d6e63', '#26a69a', '#e040fb', '#e040fb']; // el índice 12 es el asiento propio de la Reina: magenta como el 11, pero identidad separada
+    const COLORES4 = ['#e53935', '#1e88e5', '#f9a825', '#43a047', '#ff6d00', '#8e24aa', '#ec407a', '#4fc3f7', '#9ccc65', '#8d6e63', '#26a69a', '#e040fb', '#e040fb']; // acentos de las etiquetas y los puntos de cada asiento en los paneles; el índice 12 es el asiento propio de la Reina (este tono es solo su acento en la interfaz: sus piezas se pintan negras con la clase .p4.c12)
     const board4El = document.getElementById('board4');
     const sqLayer4 = document.getElementById('sqLayer4');
     const hlLayer4 = document.getElementById('hlLayer4');
@@ -1292,7 +1292,7 @@
                 const cap = st.b[m.a[1]][m.a[0]];
                 return (i + 1) + '. ' + pieza.t.toUpperCase() + ' ' + nombreCasilla4(m.de[0], m.de[1]) + '->' + nombreCasilla4(m.a[0], m.a[1]) + (cap ? ' captura ' + cap.t.toUpperCase() : '');
             }).join('\n');
-            const resumen = 'Partida cooperativa «Reina de los Caballos» de JuvenChess: todos los jugadores sois UN equipo contra la Reina enemiga (magenta, con asiento propio) y sus caballos; la victoria es capturar a la Reina. ' +
+            const resumen = 'Partida cooperativa «Reina de los Caballos» de JuvenChess: todos los jugadores sois UN equipo contra la Reina enemiga (negra, con asiento propio) y sus caballos; la victoria es capturar a la Reina. ' +
                 'Juegas con las piezas del jugador ' + (c + 1) + ' (' + NOMBRES4[c] + '), aliado de los demás jugadores. Puntos de cada jugador: ' + st.puntos.join(', ') + '.';
             const ctrl = new AbortController();
             const to = setTimeout(() => ctrl.abort(), 6000);
