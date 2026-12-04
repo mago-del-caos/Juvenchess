@@ -63,6 +63,7 @@
         .p4.c9 span { color: #8d6e63; }
         .p4.c10 span { color: #26a69a; }
         .p4.c11 span { color: #e040fb; }
+        .p4.c12 span { color: #e040fb; }
         .p4.muerta span { color: #9e9e9e; }
         .p4.muerta { opacity: 0.5; }
         .p4.drag { transition: none; z-index: 10; cursor: grabbing; filter: drop-shadow(0 10px 8px rgba(0,0,0,0.5)); }
@@ -128,7 +129,7 @@
         <ul>
             <li><b>Reina de los Caballos</b>: asalto cooperativo en el tablero grande del Ajedrez Múltiple (30×30, sin las esquinas). Pueden entrar de <b>1 a 12 jugadores</b> y <b>todos formáis un solo equipo</b>: no podéis capturaros entre vosotros y vuestras piezas se bloquean como aliadas.</li>
             <li>En el centro espera <b>la Reina 👑</b>, una única pieza enemiga de color magenta. <b>No se mueve</b>: es el objetivo. Su única arma es invocar caballos: empieza la partida <b>sin ninguno</b> y en su primer turno invoca <b>1 caballo 🐴</b> en una casilla libre cercana a ella.</li>
-            <li>A partir de ahí, al inicio de cada turno de la Reina <b>cada caballo genera otro caballo</b> en una casilla libre junto a él: la manada se duplica y <b>no tiene límite</b>. Los caballos se mueven como caballos normales y priorizan defenderla: capturar a las piezas que se acerquen o la amenacen y cubrir su anillo.</li>
+            <li>A partir de ahí, al inicio de cada turno de la Reina <b>cada caballo genera otro caballo</b> en la casilla libre más cercana a él (buscando en anillos crecientes si las de al lado están ocupadas): la manada se duplica y <b>no tiene límite</b>. Una pequeña guardia de caballos se queda junto a la Reina defendiéndola; <b>el resto de la manada explora todo el tablero</b> y caza a vuestros ejércitos allá donde estén.</li>
             <li>Vuestros ejércitos se colocan como en el Ajedrez Múltiple de 12 (cada asiento con su rey y su juego de piezas, en su lado del tablero); con menos de 12 jugadores se usan solo los asientos ocupados.</li>
             <li>Las piezas se mueven como en el ajedrez clásico; no hay enroque ni captura al paso, y el peón corona a Reina al llegar al final de su línea, como en el Múltiple.</li>
             <li>Los reyes <b>no se capturan</b>: si al llegar tu turno estás en jaque mate o ahogado, tu ejército queda <b>eliminado</b> y tus piezas quedan grises (los caballos de la Reina sí pueden capturarlas; tus compañeros, no).</li>
@@ -459,6 +460,10 @@
             siguiente = (siguiente + 1) % st.n;
             if (!st.activos[siguiente]) continue;
             st.turno = siguiente;
+            // El asiento de la Reina nunca se elimina por falta de
+            // movimientos: su turno lo resuelve la modalidad (invoca y
+            // mueve a sus caballos), no la eliminación por mate/ahogado.
+            if (st.modo === 'reina' && siguiente === ASIENTO_REINA4) break;
             var movs = movimientosLegales4(st, siguiente);
             if (movs.length > 0) break;
             var mate = enJaque4(st, siguiente);
@@ -650,15 +655,23 @@
     
     // ============ REINA DE LOS CABALLOS (modalidad cooperativa) ============
     // Todos los asientos jugadores forman UN solo equipo contra una única
-    // pieza enemiga: la Reina, dueña del asiento ASIENTO_REINA4 (el 12.º,
-    // índice 11). En esta copia del núcleo, equipoDe4 con modo 'reina'
-    // devuelve equipo 0 para todos los jugadores y equipo 1 para la Reina,
-    // así que los jugadores no pueden capturarse entre sí (sonAliados4) y la
-    // Reina y sus caballos cuentan como enemigos para enJaque4.
+    // pieza enemiga: la Reina, dueña de un asiento PROPIO con índice 12
+    // (ASIENTO_REINA4), fuera de los 12 asientos de jugador (0-11). Su
+    // identidad es única a propósito: si compartiera índice con un asiento
+    // de jugador (antes era el 11, «Magenta»), al caer ese jugador la
+    // contabilidad de equipos daba la partida por terminada. Su aspecto
+    // sigue siendo magenta, como el del asiento 11, pero sus puntos, su
+    // actividad y su equipo son solo suyos. En esta copia del núcleo,
+    // equipoDe4 con modo 'reina' devuelve equipo 0 para todos los
+    // jugadores y equipo 1 para la Reina, así que los jugadores no pueden
+    // capturarse entre sí (sonAliados4) y la Reina y sus caballos cuentan
+    // como enemigos para enJaque4. El estado usa n = 13 (los 12 asientos
+    // de jugador más el de la Reina) para que activos/puntos y los bucles
+    // de ataque la incluyan sin pisar a ningún jugador.
     // El tablero es siempre el de 12 jugadores (30x30) y los ejércitos se
     // colocan como en el Múltiple de 12; con menos jugadores se usan solo
     // los asientos ocupados (los demás quedan sin piezas e inactivos).
-    var ASIENTO_REINA4 = 11;
+    var ASIENTO_REINA4 = 12;
 
     function estadoInicialReina(jugadores) {
         if (typeof jugadores !== 'number' || jugadores < 1 || jugadores > 12) jugadores = 4;
@@ -668,9 +681,11 @@
         var f, r, p;
         for (r = 0; r < st.L; r++) for (f = 0; f < st.L; f++) {
             p = st.b[r][f];
-            if (p && p.c >= jugadores) st.b[r][f] = null; // asientos no ocupados y el ejército propio del asiento 11
+            if (p && p.c >= jugadores) st.b[r][f] = null; // asientos de jugador no ocupados
         }
-        for (var j = 0; j < st.n; j++) st.activos[j] = j < jugadores || j === ASIENTO_REINA4;
+        st.n = ASIENTO_REINA4 + 1; // 12 asientos de jugador + el asiento propio de la Reina
+        st.activos = Array.from({ length: st.n }, function (_, j) { return j < jugadores || j === ASIENTO_REINA4; });
+        st.puntos = Array.from({ length: st.n }, function () { return 0; });
         var centro = Math.floor(st.L / 2) - 1; // casilla central (14,14) en el tablero de 30
         st.b[centro][centro] = { t: 'q', c: ASIENTO_REINA4 };
         st.turno = 0;
@@ -708,15 +723,34 @@
         return false;
     }
 
+    // Busca una casilla libre en anillos crecientes (distancia de
+    // Chebyshev 1, 2, 3, …) alrededor de (f0, r0): devuelve una casilla
+    // libre del primer anillo que tenga alguna, elegida al azar entre las
+    // de ese anillo. Solo devuelve null si el tablero está literalmente
+    // lleno. Así la generación nunca se estanca porque la manada se
+    // apelotone: siempre que quede una casilla libre, se encuentra.
+    function buscarLibreEnAnillos4(st, f0, r0, azar) {
+        for (var d = 1; d <= st.L; d++) {
+            var candidatas = [];
+            for (var df = -d; df <= d; df++) for (var dr = -d; dr <= d; dr++) {
+                if (Math.max(Math.abs(df), Math.abs(dr)) !== d) continue;
+                var f = f0 + df, r = r0 + dr;
+                if (dentro4(f, r, st.L) && !st.b[r][f]) candidatas.push([f, r]);
+            }
+            if (candidatas.length) return candidatas[Math.floor(azar() * candidatas.length) % candidatas.length];
+        }
+        return null;
+    }
+
     // Invocación de la Reina, al inicio de su turno. Es su ÚNICA acción
     // (no se mueve ni elimina piezas directamente):
-    // - Si no tiene ningún caballo, invoca exactamente 1 en una casilla
-    //   libre cercana a ella (anillo de distancia de Chebyshev ≤ 2).
+    // - Si no tiene ningún caballo, invoca exactamente 1 en la casilla
+    //   libre más cercana a ella (anillos crecientes desde ella).
     // - Si ya tiene caballos, CADA caballo existente genera otro caballo:
-    //   el nuevo aparece en una casilla libre adyacente a su generador;
-    //   si las adyacentes están ocupadas, en una casilla libre a salto de
-    //   caballo del generador; si tampoco hay, ese caballo no genera en
-    //   este turno. No hay límite de caballos.
+    //   el nuevo aparece en la casilla libre más cercana a su generador
+    //   (anillos crecientes: adyacentes, salto de caballo, radio 2, 3, …
+    //   hasta encontrar una libre). No hay límite de caballos: solo un
+    //   tablero literalmente lleno impediría generar.
     // La lista de generadores se toma antes de invocar: los recién
     // generados no generan en el mismo turno. Devuelve las posiciones
     // donde aparecieron los nuevos caballos.
@@ -731,40 +765,17 @@
             if (p && p.c === ASIENTO_REINA4 && p.t === 'n') caballos.push([f, r]);
         }
         var puestos = [];
-        function invocarEn(candidatas) {
-            var idx = Math.floor(azar() * candidatas.length) % candidatas.length;
-            var sq = candidatas[idx];
+        function invocarDesde(f0, r0) {
+            var sq = buscarLibreEnAnillos4(st, f0, r0, azar);
+            if (!sq) return;
             st.b[sq[1]][sq[0]] = { t: 'n', c: ASIENTO_REINA4 };
             puestos.push(sq);
         }
         if (!caballos.length) {
-            var libres = [];
-            for (var dr = -2; dr <= 2; dr++) for (var df = -2; df <= 2; df++) {
-                if (!df && !dr) continue;
-                var f2 = pos[0] + df, r2 = pos[1] + dr;
-                if (dentro4(f2, r2, st.L) && !st.b[r2][f2]) libres.push([f2, r2]);
-            }
-            if (libres.length) invocarEn(libres);
+            invocarDesde(pos[0], pos[1]);
             return puestos;
         }
-        var saltos = [[1, 2], [2, 1], [2, -1], [1, -2], [-1, -2], [-2, -1], [-2, 1], [-1, 2]];
-        for (var i = 0; i < caballos.length; i++) {
-            var g = caballos[i];
-            var candidatas = [];
-            var dr3, df3, f3, r3;
-            for (dr3 = -1; dr3 <= 1; dr3++) for (df3 = -1; df3 <= 1; df3++) {
-                if (!df3 && !dr3) continue;
-                f3 = g[0] + df3; r3 = g[1] + dr3;
-                if (dentro4(f3, r3, st.L) && !st.b[r3][f3]) candidatas.push([f3, r3]);
-            }
-            if (!candidatas.length) {
-                for (var s = 0; s < saltos.length; s++) {
-                    var f4 = g[0] + saltos[s][0], r4 = g[1] + saltos[s][1];
-                    if (dentro4(f4, r4, st.L) && !st.b[r4][f4]) candidatas.push([f4, r4]);
-                }
-            }
-            if (candidatas.length) invocarEn(candidatas);
-        }
+        for (var i = 0; i < caballos.length; i++) invocarDesde(caballos[i][0], caballos[i][1]);
         return puestos;
     }
 
@@ -789,9 +800,43 @@
         return valor;
     }
 
+    // Cuántos caballos forman la guardia de la Reina: los más cercanos a
+    // ella se quedan defendiéndola (puntuarCaballoReina); el resto de la
+    // manada son cazadores que recorren todo el tablero tras los ejércitos
+    // jugadores (puntuarCaballoCazador4). Sin exploración, los ejércitos
+    // lejanos nunca serían alcanzados y la Reina no podría ganar por
+    // eliminación total.
+    var GUARDIA_REINA4 = 3;
+
+    // Puntúa un movimiento de un caballo CAZADOR: capturar piezas
+    // jugadoras y, sobre todo, acortar la distancia a la pieza de un
+    // ejército jugador activo más cercana (objetivos: posiciones de las
+    // piezas de jugadores en pie), con un bono si desde el destino ya
+    // ataca a salto de caballo a alguna de ellas.
+    function puntuarCaballoCazador4(st, mov, objetivos) {
+        var valor = 0;
+        var capturada = st.b[mov.a[1]][mov.a[0]];
+        if (capturada) valor += VALORES4[capturada.t] * 100 + 60;
+        var dMin = Infinity;
+        for (var i = 0; i < objetivos.length; i++) {
+            var d = Math.max(Math.abs(mov.a[0] - objetivos[i][0]), Math.abs(mov.a[1] - objetivos[i][1]));
+            if (d < dMin) dMin = d;
+        }
+        if (dMin !== Infinity) valor -= dMin * 10;
+        var saltos = [[1, 2], [2, 1], [2, -1], [1, -2], [-1, -2], [-2, -1], [-2, 1], [-1, 2]];
+        for (var s = 0; s < saltos.length; s++) {
+            var p = piezaEn(st, mov.a[0] + saltos[s][0], mov.a[1] + saltos[s][1]);
+            if (p && p.c !== ASIENTO_REINA4 && st.activos[p.c]) valor += 20;
+        }
+        return valor;
+    }
+
     // Elige el movimiento de UNO de los caballos de la Reina (el que está en
     // la casilla `desde`). Los caballos no tienen rey que proteger, así que
-    // sus movimientos pseudo-legales son directamente jugables.
+    // sus movimientos pseudo-legales son directamente jugables. El rol del
+    // caballo se decide por su cercanía a la Reina: los GUARDIA_REINA4 más
+    // cercanos defienden; los demás cazan por todo el tablero. Si ya no
+    // queda ningún ejército jugador en pie, todos vuelven a defender.
     function elegirJugadaCaballoReina(st, desde, azar) {
         azar = azar || Math.random;
         var posReina = posicionReina(st);
@@ -800,9 +845,25 @@
             return m.de[0] === desde[0] && m.de[1] === desde[1];
         });
         if (!movs.length) return null;
+        var caballos = [], objetivos = [];
+        var f, r, p;
+        for (r = 0; r < st.L; r++) for (f = 0; f < st.L; f++) {
+            p = st.b[r][f];
+            if (!p) continue;
+            if (p.c === ASIENTO_REINA4 && p.t === 'n') {
+                caballos.push({ pos: [f, r], dist: Math.max(Math.abs(f - posReina[0]), Math.abs(r - posReina[1])) });
+            } else if (p.c !== ASIENTO_REINA4 && st.activos[p.c]) {
+                objetivos.push([f, r]);
+            }
+        }
+        caballos.sort(function (a, b) { return a.dist - b.dist || a.pos[0] - b.pos[0] || a.pos[1] - b.pos[1]; });
+        var esGuardia = !objetivos.length || caballos.slice(0, GUARDIA_REINA4).some(function (g) {
+            return g.pos[0] === desde[0] && g.pos[1] === desde[1];
+        });
         var mejor = -Infinity, mejores = [];
         for (var i = 0; i < movs.length; i++) {
-            var v = puntuarCaballoReina(st, movs[i], posReina);
+            var v = esGuardia ? puntuarCaballoReina(st, movs[i], posReina)
+                              : puntuarCaballoCazador4(st, movs[i], objetivos);
             if (v > mejor + 0.001) { mejor = v; mejores = [movs[i]]; }
             else if (v === mejor) mejores.push(movs[i]);
         }
@@ -840,7 +901,7 @@
     <script>
     // ============ INTERFAZ DE LA REINA DE LOS CABALLOS ============
     const GLIFOS4 = { k: '♚', q: '♛', r: '♜', b: '♝', n: '♞', p: '♟' };
-    const COLORES4 = ['#e53935', '#1e88e5', '#f9a825', '#43a047', '#ff6d00', '#8e24aa', '#ec407a', '#4fc3f7', '#9ccc65', '#8d6e63', '#26a69a', '#e040fb'];
+    const COLORES4 = ['#e53935', '#1e88e5', '#f9a825', '#43a047', '#ff6d00', '#8e24aa', '#ec407a', '#4fc3f7', '#9ccc65', '#8d6e63', '#26a69a', '#e040fb', '#e040fb']; // el índice 12 es el asiento propio de la Reina: magenta como el 11, pero identidad separada
     const board4El = document.getElementById('board4');
     const sqLayer4 = document.getElementById('sqLayer4');
     const hlLayer4 = document.getElementById('hlLayer4');
@@ -1231,7 +1292,7 @@
                 const cap = st.b[m.a[1]][m.a[0]];
                 return (i + 1) + '. ' + pieza.t.toUpperCase() + ' ' + nombreCasilla4(m.de[0], m.de[1]) + '->' + nombreCasilla4(m.a[0], m.a[1]) + (cap ? ' captura ' + cap.t.toUpperCase() : '');
             }).join('\n');
-            const resumen = 'Partida cooperativa «Reina de los Caballos» de JuvenChess: todos los jugadores sois UN equipo contra la Reina enemiga (jugador 12, magenta) y sus caballos; la victoria es capturar a la Reina. ' +
+            const resumen = 'Partida cooperativa «Reina de los Caballos» de JuvenChess: todos los jugadores sois UN equipo contra la Reina enemiga (magenta, con asiento propio) y sus caballos; la victoria es capturar a la Reina. ' +
                 'Juegas con las piezas del jugador ' + (c + 1) + ' (' + NOMBRES4[c] + '), aliado de los demás jugadores. Puntos de cada jugador: ' + st.puntos.join(', ') + '.';
             const ctrl = new AbortController();
             const to = setTimeout(() => ctrl.abort(), 6000);
