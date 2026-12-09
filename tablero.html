@@ -217,6 +217,16 @@
         const nivelIA = obtenerNivelBot(botName);
 
         var game = new Chess();
+
+        // Posición externa (p. ej. desde «Lecciones explicadas»): tablero.html?fen=<FEN>
+        // Se valida primero en una instancia desechable: si el FEN no es válido,
+        // se juega la partida normal desde la posición inicial.
+        try {
+            const fenEnlace = new URLSearchParams(window.location.search).get('fen');
+            if (fenEnlace && new Chess().load(fenEnlace)) {
+                game.load(fenEnlace);
+            }
+        } catch (e) { /* sin posición externa */ }
         const boardEl = document.getElementById('board');
         const sqLayer = document.getElementById('sqLayer');
         const hlLayer = document.getElementById('hlLayer');

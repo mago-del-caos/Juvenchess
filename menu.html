@@ -57,6 +57,7 @@
         .btn-cuatro { background: #e53935; color: #ffffff; } .btn-cuatro:hover { background: #c62828; transform: scale(1.02); }
         .btn-atomico { background: #ff7b00; } .btn-atomico:hover { background: #e66e00; transform: scale(1.02); }
         .btn-reina { background: #e040fb; } .btn-reina:hover { background: #c233d8; transform: scale(1.02); }
+        .btn-lecciones { background: #00b4d8; } .btn-lecciones:hover { background: #0096b7; transform: scale(1.02); }
         .btn-admin-panel { background: #3a506b; color: #ffd700; border: 1px solid #ffd700; display: none; }
         .btn-admin-panel:hover { background: #2b3d54; transform: scale(1.02); }
 
@@ -134,6 +135,7 @@
                 <button class="btn-mode btn-cuatro" onclick="modoCuatro()"><i class="fas fa-users"></i> Ajedrez Múltiple</button>
                 <button class="btn-mode btn-atomico" onclick="modoAtomico()"><i class="fas fa-bomb"></i> Ajedrez Atómico</button>
                 <button class="btn-mode btn-reina" onclick="modoReina()"><i class="fas fa-crown"></i> Reina de los Caballos (cooperativo)</button>
+                <button class="btn-mode btn-lecciones" onclick="irALecciones()"><i class="fas fa-graduation-cap"></i> Lecciones explicadas</button>
                 <button class="btn-mode btn-online" onclick="modoOnline()">
                     <i class="fas fa-globe"></i> Arena Online
                     <span class="badge-notificacion" id="badgeTurnos">0</span>
@@ -432,6 +434,7 @@
         }
 
         function irAPuzzles() { window.location.href = 'puzzles.html'; }
+        function irALecciones() { window.location.href = 'lecciones.html'; }
         function modoCuatro() { window.location.href = 'cuatro.html'; }
         function modoAtomico() { window.location.href = 'atomico.html'; }
         function modoReina() { window.location.href = 'reina.html'; }
