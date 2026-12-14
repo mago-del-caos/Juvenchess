@@ -995,6 +995,92 @@
     // jugada elegida o null ante cualquier problema (sin clave no se llama;
     // error de red, timeout de 6 s o respuesta inválida → null y el bot cae
     // al motor local). La clave solo vive en el navegador del jugador.
+
+    // ============ GROQ: descubrimiento de modelo + racionamiento ============
+    // Patrón tomado de Ju-bits (19 nov 2026): en vez de fijar un modelo, se
+    // descubren los modelos de chat disponibles en la cuenta (GET /models) y
+    // se prueban en orden de preferencia. El plan gratuito de Groq quedó el
+    // 14 dic 2026 en 10 peticiones/min y 100/día por modelo, así que el bot
+    // solo consulta a Groq en 1 de cada 4 jugadas, con un mínimo de 7 s entre
+    // consultas y un contador diario persistente (localStorage, compartido
+    // por todas las páginas de JuvenChess) con tope prudente de 80/día. Tras
+    // un fallo hay un enfriamiento de 5 min. En todo lo demás —y si /models
+    // falla— responde el motor local, como ya hacía el respaldo.
+    const GROQ_RACION_LS4 = 'juvenchess_groq_racion'; // {dia, usos, ultimo, enfriarHasta}
+    const GROQ_TOPE_DIA4 = 80;
+    const GROQ_CADA4 = 4;
+    const GROQ_INTERVALO_MS4 = 7000;
+    const GROQ_ENFRIAR_MS4 = 5 * 60 * 1000;
+    const GROQ_PREFS4 = ['llama-3.3-70b-versatile', 'openai/gpt-oss-120b', 'openai/gpt-oss-20b', 'llama-3.1-8b-instant', 'qwen-qwq-32b', 'gemma2-9b-it'];
+    let groqModelos4 = null; // caché de la sesión (descubrimiento)
+
+    function groqEsModeloTexto4(id) {
+        if (/whisper|tts|guard|embed|vision|compound|audio|asr|orpheus|rerank/i.test(id)) return false;
+        return /llama-3\.3|llama-3\.1|llama-4|gpt-oss|qwen|gemma|mixtral|deepseek|kimi/i.test(id);
+    }
+
+    function leerRacionGroq4() {
+        const a = new Date();
+        const hoy = a.getFullYear() + '-' + String(a.getMonth() + 1).padStart(2, '0') + '-' + String(a.getDate()).padStart(2, '0');
+        try {
+            const r = JSON.parse(localStorage.getItem(GROQ_RACION_LS4) || 'null');
+            if (r && r.dia === hoy) return r;
+        } catch (e) { /* contador ilegible: se reinicia */ }
+        return { dia: hoy, usos: 0, ultimo: 0, enfriarHasta: 0 };
+    }
+
+    function guardarRacionGroq4(r) {
+        try { localStorage.setItem(GROQ_RACION_LS4, JSON.stringify(r)); } catch (e) { /* sin almacenamiento se sigue con el motor local */ }
+    }
+
+    // ¿Toca consultar a Groq en esta jugada del bot? Solo 1 de cada 4, con
+    // separación mínima entre consultas, sin pasar el tope diario y fuera
+    // del enfriamiento tras un fallo.
+    function groqPermitido4(numJugadaBot) {
+        if (numJugadaBot % GROQ_CADA4 !== 0) return false;
+        const r = leerRacionGroq4();
+        return r.usos < GROQ_TOPE_DIA4 && Date.now() >= (r.enfriarHasta || 0) && Date.now() - (r.ultimo || 0) >= GROQ_INTERVALO_MS4;
+    }
+
+    function registrarUsoGroq4() {
+        const r = leerRacionGroq4();
+        r.usos++;
+        r.ultimo = Date.now();
+        guardarRacionGroq4(r);
+    }
+
+    function enfriarGroq4() {
+        const r = leerRacionGroq4();
+        r.enfriarHasta = Date.now() + GROQ_ENFRIAR_MS4;
+        guardarRacionGroq4(r);
+    }
+
+    // Descubre (una vez por sesión) los modelos de chat de la cuenta, en el
+    // orden de preferencia de Ju-bits. Si /models falla devuelve [] y el bot
+    // cae al motor local sin romper la partida.
+    async function descubrirModelosGroq4(claveGroq) {
+        if (groqModelos4) return groqModelos4;
+        try {
+            const ctrl = new AbortController();
+            const to = setTimeout(() => ctrl.abort(), 6000);
+            const resp = await fetch('https://api.groq.com/openai/v1/models', {
+                signal: ctrl.signal,
+                headers: { 'Authorization': 'Bearer ' + claveGroq }
+            });
+            clearTimeout(to);
+            if (!resp.ok) { groqModelos4 = []; return groqModelos4; }
+            const data = await resp.json();
+            const ids = ((data && data.data) || []).map(m => m.id).filter(groqEsModeloTexto4);
+            const ordenados = [];
+            GROQ_PREFS4.forEach(p => { if (ids.indexOf(p) >= 0) ordenados.push(p); });
+            ids.forEach(id => { if (ordenados.indexOf(id) < 0) ordenados.push(id); });
+            groqModelos4 = ordenados;
+        } catch (e) {
+            groqModelos4 = [];
+        }
+        return groqModelos4;
+    }
+
     async function pedirJugadaGroq4(st, c, claveGroq) {
         try {
             const legales = movimientosLegales4(st, c);
@@ -1006,28 +1092,46 @@
             }).join('\n');
             const resumen = 'Partida de Ajedrez Múltiple de JuvenChess (' + st.n + ' jugadores, modo ' + st.modo + '). ' +
                 'Juegas con las piezas del jugador ' + (c + 1) + ' (' + NOMBRES4[c] + '). Puntos de cada jugador: ' + st.puntos.join(', ') + '.';
-            const ctrl = new AbortController();
-            const to = setTimeout(() => ctrl.abort(), 6000);
-            const resp = await fetch('https://api.groq.com/openai/v1/chat/completions', {
-                method: 'POST',
-                signal: ctrl.signal,
-                headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + claveGroq },
-                body: JSON.stringify({
-                    model: 'llama-3.1-8b-instant',
-                    temperature: 0.2,
-                    response_format: { type: 'json_object' },
-                    messages: [
-                        { role: 'system', content: 'Eres un motor de ajedrez. Elige UNA jugada de la lista de jugadas legales, la mejor para tu jugador. Responde SOLO un JSON con la forma {"jugada": <número de la lista>}.' },
-                        { role: 'user', content: resumen + '\nJugadas legales:\n' + lista }
-                    ]
-                })
-            });
-            clearTimeout(to);
-            if (!resp.ok) return null;
-            const data = await resp.json();
-            const texto = data && data.choices && data.choices[0] && data.choices[0].message ? data.choices[0].message.content : '';
-            return interpretarRespuestaGroq4(texto, legales);
+            const modelos = await descubrirModelosGroq4(claveGroq);
+            if (!modelos.length) { enfriarGroq4(); return null; }
+            for (let mi = 0; mi < modelos.length && mi < 4; mi++) {
+                const ctrl = new AbortController();
+                const to = setTimeout(() => ctrl.abort(), 6000);
+                let resp;
+                try {
+                    resp = await fetch('https://api.groq.com/openai/v1/chat/completions', {
+                        method: 'POST',
+                        signal: ctrl.signal,
+                        headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + claveGroq },
+                        body: JSON.stringify({
+                            model: modelos[mi],
+                            temperature: 0.2,
+                            response_format: { type: 'json_object' },
+                            messages: [
+                                { role: 'system', content: 'Eres un motor de ajedrez. Elige UNA jugada de la lista de jugadas legales, la mejor para tu jugador. Responde SOLO un JSON con la forma {"jugada": <número de la lista>}.' },
+                                { role: 'user', content: resumen + '\nJugadas legales:\n' + lista }
+                            ]
+                        })
+                    });
+                } finally {
+                    clearTimeout(to);
+                }
+                registrarUsoGroq4();
+                if (!resp.ok) {
+                    // 400/404/429: ese modelo no está disponible o agotó su
+                    // cupo; se intenta con el siguiente descubierto.
+                    if (resp.status === 400 || resp.status === 404 || resp.status === 429) continue;
+                    enfriarGroq4();
+                    return null;
+                }
+                const data = await resp.json();
+                const texto = data && data.choices && data.choices[0] && data.choices[0].message ? data.choices[0].message.content : '';
+                return interpretarRespuestaGroq4(texto, legales);
+            }
+            enfriarGroq4();
+            return null;
         } catch (e) {
+            enfriarGroq4();
             return null;
         }
     }
@@ -1051,7 +1155,7 @@
         }
         let movGroq = null;
         const claveGroq = (localStorage.getItem(GROQ_KEY_LS4) || '').trim();
-        if (claveGroq) movGroq = await pedirJugadaGroq4(st4, c, claveGroq);
+        if (claveGroq && groqPermitido4(botJugadaNum4)) movGroq = await pedirJugadaGroq4(st4, c, claveGroq);
         // Mientras el bot pensaba, la partida pudo cambiar (Nueva, rendición…).
         if (st4 !== partida || st4.terminado || st4.turno !== c || !esBot4(c)) return;
         const mov = decidirJugadaBot4(st4, c, nivel, Math.random, movGroq);
